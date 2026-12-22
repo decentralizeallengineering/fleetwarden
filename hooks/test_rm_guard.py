@@ -34,4 +34,4 @@ def test_allow(c):
 def test_non_bash_and_garbage():
     assert run("rm -rf *", tool="Write") == ""
     p = subprocess.run(["python3", H], input="not json", capture_output=True, text=True)
-    assert p.returncode == 0 and p.stdout == ""
+    assert p.returncode == 2 and "denying" in p.stderr          # a guard that cannot read its input blocks

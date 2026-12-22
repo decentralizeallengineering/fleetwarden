@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$HOME/.claude/hooks/hookrun\" \"$HOME/.claude/hooks/intent_inject.py\""
+            "command": "\"$HOME/.claude/hooks/hookrun\" \"$HOME/.claude/hooks/intentpin.py\" hook"
           }
         ]
       }
@@ -58,7 +58,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$HOME/.claude/hooks/hookrun\" \"$HOME/.claude/hooks/agent_lean.py\""
+            "command": "\"$HOME/.claude/hooks/hookrun\" \"$HOME/.claude/hooks/leanagents.py\" hook"
           }
         ]
       },

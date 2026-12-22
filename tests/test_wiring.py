@@ -1,0 +1,42 @@
+"""Every hook named in the example settings and by usage-kit/install.sh exists and starts."""
+import json
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def commands(settings):
+    return [h["command"] for groups in settings["hooks"].values() for g in groups for h in g["hooks"]]
+
+
+def test_example_settings_name_files_the_readme_installs(tmp_path):
+    hooks = tmp_path / ".claude" / "hooks"
+    hooks.mkdir(parents=True)
+    line = next(x for x in (ROOT / "README.md").read_text().splitlines() if x.strip().startswith("cp ") and "hookrun" in x)
+    subprocess.run(line.replace("~", str(tmp_path)), shell=True, cwd=ROOT, check=True)
+    env = dict(os.environ, HOME=str(tmp_path))
+    for c in commands(json.loads((ROOT / "examples" / "settings.hooks.json").read_text())):
+        r = subprocess.run(c, shell=True, env=env, input="{}", text=True, capture_output=True)
+        assert r.returncode == 0 and "missing" not in r.stderr, (c, r.stderr)
+
+
+@pytest.mark.skipif(not shutil.which("jq"), reason="needs jq")
+def test_usage_kit_installs_twice_and_every_hook_starts(tmp_path):
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR"}
+    env["HOME"] = str(tmp_path)
+    for _ in range(2):
+        subprocess.run(["bash", str(ROOT / "usage-kit" / "install.sh")], env=env, check=True, capture_output=True)
+    got = commands(json.loads((tmp_path / ".claude" / "settings.json").read_text()))
+    assert len(got) == len(set(got)) >= 6
+    for c in got:
+        assert os.path.exists(re.search(r'"([^"]+)"', c)[1]), c
+        r = subprocess.run(c, shell=True, env=env, input="{}", text=True, capture_output=True)
+        assert r.returncode == 0, (c, r.stderr)
+    subprocess.run(["bash", str(ROOT / "usage-kit" / "uninstall.sh")], env=env, check=True, capture_output=True)
+    assert "usage-kit" not in (tmp_path / ".claude" / "settings.json").read_text()

@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""claude-login-watch: raise an alarm when the Claude Code login has expired. Reads no credentials.
+
+Long unattended sessions fail quietly when the login expires: every turn returns an auth error
+and nothing gets done. This check looks in two places:
+  1. transcripts changed in the last 5 minutes, for API error lines saying the token expired;
+  2. `claude auth status` (if the claude command is on PATH), for loggedIn false.
+On a change it appends "LOGIN EXPIRED" or "LOGIN OK" with the time to ~/.claude/usage-kit/alarms.log,
+keeps a flag file ~/.claude/usage-kit/login-bad while the login is bad, and (on the bad edge)
+sends a `wall` message unless CLW_NO_ALERT=1. It does not refresh the login: run `claude /login`.
+Run it every few minutes with the systemd user timer in the kit, or from cron.
+Settings: CLW_ROOT (transcripts dir), CLW_DIR (alarm dir), CLW_WINDOW (seconds, default 300),
+CLW_NO_CLI=1 (skip `claude auth status`).
+"""
+import calendar, glob, json, os, re, shutil, subprocess, sys, time
+
+H = os.path.expanduser("~")
+ROOT = os.environ.get("CLW_ROOT", H + "/.claude/projects")
+DIR = os.environ.get("CLW_DIR", H + "/.claude/usage-kit")
+ALARMS, FLAG = DIR + "/alarms.log", DIR + "/login-bad"
+WINDOW = int(os.environ.get("CLW_WINDOW", "300"))
+PAT = re.compile(rb"authentication_failed|OAuth token has expired|Please run /login")
+TS = re.compile(rb'"timestamp":"([^"]+)"')
+
+
+def transcripts_bad():
+    now = time.time()
+    for f in glob.glob(ROOT + "/*/*.jsonl") + glob.glob(ROOT + "/*/*/subagents/*.jsonl"):
+        try:
+            if now - os.path.getmtime(f) > WINDOW:
+                continue
+            with open(f, "rb") as fh:
+                fh.seek(0, 2); fh.seek(max(0, fh.tell() - 200000))
+                for ln in fh.read().splitlines():   # only API error lines, not chat text quoting the phrases
+                    m = TS.search(ln)
+                    if b'"isApiErrorMessage":true' in ln and PAT.search(ln) and m and \
+                            now - calendar.timegm(time.strptime(m.group(1)[:19].decode(), "%Y-%m-%dT%H:%M:%S")) <= WINDOW:
+                        return True
+        except (OSError, ValueError):
+            pass
+    return False
+
+
+def cli_bad():
+    if os.environ.get("CLW_NO_CLI") or not shutil.which("claude"):
+        return False
+    try:
+        r = subprocess.run(["claude", "auth", "status"], capture_output=True, text=True, timeout=10)
+    except subprocess.TimeoutExpired:
+        return False                                # a slow network is not an expiry
+    try:
+        return json.loads(r.stdout).get("loggedIn") is False
+    except ValueError:
+        return r.returncode != 0 and "not logged in" in (r.stdout + r.stderr).lower()
+
+
+def main(argv):
+    if argv:
+        print(__doc__.strip() if argv[0] in ("-h", "--help") else "claude-login-watch takes no arguments",
+              file=sys.stdout if argv[0] in ("-h", "--help") else sys.stderr)
+        return 0 if argv[0] in ("-h", "--help") else 2
+    os.makedirs(DIR, exist_ok=True)
+    bad, was = transcripts_bad() or cli_bad(), os.path.exists(FLAG)
+    t = time.strftime("%Y-%m-%d %H:%M")
+    if bad and not was:
+        open(ALARMS, "a").write("%s LOGIN EXPIRED\n" % t)
+        open(FLAG, "w").write(t + "\n")
+        if not os.environ.get("CLW_NO_ALERT") and shutil.which("wall"):
+            subprocess.run(["wall", "Claude Code login expired %s: run claude /login" % t], timeout=5, capture_output=True)
+    elif not bad and was:
+        open(ALARMS, "a").write("%s LOGIN OK\n" % t)
+        os.replace(FLAG, FLAG + ".cleared")
+    print("login: %s" % ("EXPIRED" if bad else "ok"))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

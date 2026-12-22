@@ -4,7 +4,7 @@ A trash folder for files you are not sure about. Things you put in stay for 30
 days, then a purge removes them. Standard library only, one file of code.
 
 ```
-pip install git+https://github.com/decentralizeallengineering/trash30
+pip install "git+https://github.com/decentralizeallengineering/fleetwarden#subdirectory=trash30"
 ```
 
 ## 30-second tour
@@ -57,5 +57,5 @@ Licence: Apache-2.0.
 
 ## Related
 
-- [addonly](https://github.com/decentralizeallengineering/addonly): the other half, a folder you only ever add to
+- [addonly](https://github.com/decentralizeallengineering/fleetwarden/tree/main/addonly): the other half, a folder you only ever add to
 - [all tools](https://github.com/decentralizeallengineering): the index of this account

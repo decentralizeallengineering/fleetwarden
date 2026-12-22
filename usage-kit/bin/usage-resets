@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""usage-resets: show and log the Claude plan's 5-hour and 7-day usage meters. Reads no credentials.
+
+Source: ~/.claude/usage-state.json, written by the kit's statusline.sh on every status line
+refresh of any open Claude Code session. No session open, no fresh numbers: the "age" column says
+how old the snapshot is.
+
+  usage-resets            print the table, update ~/.claude/usage-kit/resets.json, append to resets.log
+  usage-resets --table    print the table only, write nothing
+  usage-resets --note T   append a free-text calibration note (for example what the app showed)
+
+resets.log gets one SAMPLE line per run and a ROLLOVER line when a window resets, with the peak
+the old window reached. That history is how you learn your own pace.
+"""
+import json, os, sys, time
+from datetime import datetime
+
+H = os.path.expanduser("~")
+SNAP = os.environ.get("USAGE_KIT_SNAPSHOT", H + "/.claude/usage-state.json")
+DIR = os.environ.get("USAGE_KIT_DIR", H + "/.claude/usage-kit")
+ST, LOG = DIR + "/resets.json", DIR + "/resets.log"
+USAGE = "usage: usage-resets [--table] [--note TEXT]"
+
+
+def stamp(e):
+    return datetime.fromtimestamp(e).strftime("%m-%d %H:%M")
+
+
+def load(p):
+    try:
+        return json.load(open(p))
+    except Exception:
+        return {}
+
+
+def meters():
+    d = load(SNAP)
+    rl, out = d.get("rate_limits") or {}, {}
+    for k, n in (("five_hour", "5h"), ("seven_day", "7d")):
+        v = rl.get(k) or {}
+        if v.get("used_percentage") is not None and v.get("resets_at"):
+            out[n] = (float(v["used_percentage"]), float(v["resets_at"]), float(d.get("captured_at") or 0))
+    return out
+
+
+def main(argv):
+    if argv[:1] in (["-h"], ["--help"]):
+        print(__doc__.strip()); return 0
+    if argv and argv[0] not in ("--table", "--note") or argv[:1] == ["--note"] and len(argv) != 2 \
+            or argv[:1] == ["--table"] and len(argv) != 1:
+        print(USAGE, file=sys.stderr); return 2
+    now = time.time()
+    os.makedirs(DIR, exist_ok=True)
+    if argv[:1] == ["--note"]:
+        with open(LOG, "a") as f:
+            f.write("%s NOTE %s\n" % (stamp(now), argv[1]))
+        print("noted"); return 0
+    m, st, rolls = meters(), load(ST), []
+    write = argv[:1] != ["--table"]
+    if not m:
+        print("no snapshot yet: open a Claude Code session with the kit's status line and send one message")
+        return 1
+    print("%-6s %5s %5s  %-14s %8s  %s" % ("meter", "now%", "peak%", "resets at", "left", "age"))
+    for n, (u, rs, cap) in m.items():
+        rec = st.get(n, {})
+        if write:
+            if rec.get("resets_at") and rs > rec["resets_at"] + 60:
+                rolls.append("%s ROLLOVER %s: window ending %s peaked %s%%; new window ends %s, starts at %.0f%%"
+                             % (stamp(now), n, stamp(rec["resets_at"]), rec.get("peak", "?"), stamp(rs), u))
+                rec = {}
+            rec["peak"] = max(rec.get("peak", 0), u)
+            rec.update(last=u, last_at=stamp(now), resets_at=rs)
+            st[n] = rec
+        lt, age = max(0, int(rs - now)), int(now - cap)
+        print("%-6s %5.0f %5.0f  %-14s %5dh%02dm  %ds" % (n, u, rec.get("peak", u), stamp(rs), lt // 3600, lt % 3600 // 60, age))
+    if write:
+        json.dump(st, open(ST, "w"), indent=1)
+        with open(LOG, "a") as f:
+            for line in rolls:
+                f.write(line + "\n")
+            f.write("%s SAMPLE %s\n" % (stamp(now), " ".join("%s=%.0f%%" % (n, v[0]) for n, v in m.items())))
+        for line in rolls:
+            print(line)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

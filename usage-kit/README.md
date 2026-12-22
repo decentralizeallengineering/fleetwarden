@@ -1,0 +1,105 @@
+# usage-kit
+
+Hooks and small tools for one person running Claude Code on a subscription plan. They do two things:
+
+1. **Usage awareness.** See the plan's 5-hour and 7-day meters in the status line, keep a log of them, see which projects spend the most, and let the model know when a meter runs high.
+2. **Safety and thrift.** Stop the agent from deleting by wildcard, killing processes by name, or hanging in endless wait loops. Send cheap subagents by default, and stop it from waking itself every minute.
+
+Everything is plain Python 3 and shell. Nothing reads your login token or calls the network.
+
+## Requirements
+
+- Claude Code 2.1 or newer. The status line must receive `rate_limits`, which subscription plans (Pro, Max) get. With an API key there are no 5h/7d meters, and the meter parts stay empty.
+- `jq` 1.6 or newer.
+- `python3` 3.9 or newer.
+- Linux or macOS with bash. `systemd` only for the optional login timer.
+- Optional: `rtk` (Rust Token Killer) on PATH, for the `rtk_widen` hook.
+
+## 5-minute quick start
+
+```sh
+git clone https://github.com/decentralizeallengineering/fleetwarden.git
+cd fleetwarden/usage-kit
+./install.sh                 # add --with-login-timer for the login alarm
+export PATH="$HOME/.local/bin:$PATH"   # if install.sh said so; add it to your shell profile
+```
+
+Then:
+
+1. Restart any open Claude Code session and send one message. The status line now shows three lines, and the third has `5h` and `7d` bars.
+2. In a terminal, run `usage-resets`. You see both meters, their reset times and the snapshot age.
+3. Run `cost-top` to see the last 24 hours of tokens by project.
+4. Ask the agent to run `rm -rf ./build/*`. It is denied with a reason, and `~/.claude/hook-fires.log` gets one line.
+
+To remove everything: `./uninstall.sh`. See "Uninstall" below.
+
+## What install.sh changes
+
+- Copies the hooks and `statusline.sh` to `~/.claude/usage-kit/`.
+- Copies `usage-resets`, `cost-top` and `claude-login-watch` to `~/.local/bin/`, and the agent files `lean-build.md` and `lean-search.md` to `~/.claude/agents/`. A file you already have is skipped, never overwritten.
+- Merges `~/.claude/settings.json` with `jq`. Your settings and hooks stay; the kit's hooks are added once, so running it again adds nothing. A backup `settings.json.bak-usage-kit-<time>` is written first.
+- Sets `statusLine` only if you have none. If you have one, it is kept: see "Status line".
+- `--with-login-timer` installs and enables a systemd user timer for `claude-login-watch`.
+
+## The hooks
+
+| Hook | Event | What it does |
+|---|---|---|
+| `rm_guard.py` | PreToolUse, Bash | Denies `rm`/`rmdir` with globs, unguarded `$VAR`, `$(...)`, relative paths, `sh -c`/`eval` wrapping, `xargs rm`, `find -exec rm`. Allows literal absolute paths and `"${VAR:?}"`. If the guard itself fails, it denies (fail closed). |
+| `kill_guard.py` | PreToolUse, Bash | Blocks `kill`, `pkill` and `killall` that would hit pid 1, a claude process, the tmux server, sshd, systemd or an unnamed VM. |
+| `wait_guard.py` | PreToolUse, Bash | Blocks `until`/`while` loops with `sleep` and no bound (timeout, counter, deadline, break), and `pgrep -f` waits that match their own shell. Background commands may loop. |
+| `rtk_widen.py` | PreToolUse, Bash | Only if `rtk` is installed. Rewrites more commands to their `rtk` compact form than rtk's own hook does. Fewer tokens read per command. |
+| `leanagents.py` | PreToolUse, Agent | A subagent with no type or `general-purpose` becomes `lean-build` (if the prompt asks for a change) or `lean-search` (read only). These have a small prompt and use Haiku. Analysis prompts get Sonnet. Prompts that need the web, MCP, skills or a browser are left alone. |
+| `cadence_guard.py` | PreToolUse, ScheduleWakeup / CronCreate | The cadence floor. Raises a self-wakeup delay to at least 900 s and denies crons that fire more often than hourly. Each wakeup is a full turn over the whole context. |
+| `usage_nudge.py` | UserPromptSubmit | Reads the usage snapshot. At 5h >= 80% it tells the model to finish the step and start nothing large; at 5h >= 95%, to stop after this reply; at 7d >= 90%, to take small steps. Each note is said once per window. |
+
+The guards (`rm`, `kill`, `wait`) and `rtk_widen` append one line to `~/.claude/hook-fires.log` each time they act. Read it after a month. A guard that never fired, or only fired on harmless commands, is a candidate to remove: see `docs/operating-model.md`.
+
+Settings by environment variable: `USAGE_KIT_OFF=1` turns off `usage_nudge`, `LEANAGENTS_OFF=1` turns off `leanagents`, `COST_STACK_OFF=1` turns off `cadence_guard`. `USAGE_KIT_WARN_5H`, `USAGE_KIT_STOP_5H`, `USAGE_KIT_WARN_7D` (percent).
+
+## How to read usage and resets
+
+The plan has two meters. The **5h** meter covers a rolling 5-hour window that starts with your first message after a reset. The **7d** meter covers a week. Each has a reset time. The status line shows both:
+
+```
+Sonnet/high  my-project
+ctx ██████░░░░░░░░░░ 42% 81k held  209k this session
+5h ██████░░ 83% ~1h29m   7d ███░░░░░ 41% ~3d11h   $1.23  10m
+```
+
+- `ctx`: how full this session's context window is. `held` is what is in the window now; `this session` is everything sent and received.
+- `5h 83% ~1h29m`: 83% of the 5-hour allowance is used; it resets in 1 hour 29 minutes. Green below 70, yellow to 90, red above.
+- `$1.23 10m`: what this session would cost at API prices, and its length. On a plan this is a size guide, not a bill.
+
+Only the status line receives the meter numbers. `statusline.sh` saves them to `~/.claude/usage-state.json` at each refresh (every 30 s). The terminal tools read that file. With no session open, the numbers age; `usage-resets` prints the age.
+
+```
+$ usage-resets
+meter   now% peak%  resets at          left  age
+5h        83    83  11-06 03:16        1h29m  0s
+7d        41    41  11-09 13:06       83h19m  0s
+```
+
+- `usage-resets` also appends a SAMPLE line to `~/.claude/usage-kit/resets.log`, and a ROLLOVER line with the peak when a window resets. Run it from cron every 15 minutes for a history. `--table` prints without writing; `--note "app showed 40%"` logs a note.
+- `cost-top [hours] [--sessions]` sums the token counts in your local transcripts by project. `W` is a rough weight (output counts 5x, cache reads 0.1x). Use it to compare projects, not as dollars.
+- `claude-login-watch` writes `LOGIN EXPIRED` to `~/.claude/usage-kit/alarms.log` (and a `wall` message) when sessions start failing on an expired login. It does not log you in again: run `claude /login`.
+
+Pace rule of thumb: divide the 7d percentage by the days gone in the week. If it runs above about 14% a day, the week runs out early. The meters are ceilings, not targets: an unused allowance is fine.
+
+## Status line
+
+If you had your own status line, install kept it, and the meter tools have no data. Either set the kit's line in `~/.claude/settings.json`:
+
+```json
+"statusLine": {"type": "command", "command": "~/.claude/usage-kit/statusline.sh", "padding": 1, "refreshInterval": 30}
+```
+
+or copy the snapshot block (the first `jq` call) from `statusline.sh` into yours.
+
+## Uninstall
+
+`./uninstall.sh` removes only the kit's entries from `settings.json` (your own hooks stay; a backup is written first). It disables the login timer if the kit enabled it. It moves every file the kit installed into `~/.claude/usage-kit-removed-<time>/`. It deletes nothing. Look in that folder, then delete it yourself.
+
+## Tested
+
+On Linux with Claude Code 2.1, jq 1.7 and Python 3.12, against a throwaway `HOME` that already had its own hooks, settings and a `lean-search` agent. Install ran twice with no duplicate entries and kept the user's own agent. Uninstall restored `settings.json` to exactly its state before install. The tests did not cover macOS or the systemd timer.

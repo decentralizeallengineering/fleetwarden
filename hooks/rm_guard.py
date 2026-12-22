@@ -1,14 +1,27 @@
 #!/usr/bin/env python3
-"""PreToolUse hook: deny rm/rmdir forms that trigger Claude Code's built-in approval prompt.
-Denies: glob, unguarded $var, command substitution, relative path, rm inside sh -c/eval,
-xargs rm, find -exec rm. Allows literal absolute paths and "${VAR:?}" guarded forms.
-Any internal error -> exit 0 silently."""
+"""rm_guard: PreToolUse hook for Bash. Denies rm/rmdir forms that can delete more than intended
+or that stall on Claude Code's own approval prompt.
+
+Denies: globs, unguarded $VAR, command substitution, relative paths, rm inside sh -c or eval,
+xargs rm, find -exec rm, and the same forms inside an ssh remote command.
+Allows: literal absolute paths (rm -f /tmp/example/a.txt) and "${VAR:?}" guarded variables.
+Fails closed: if the guard itself errors, the command is denied (exit 2) with a one-line reason.
+Incident class: a wildcard or empty variable in an agent's rm removed a whole tree.
+Each denial appends one line to the fire log (hooklib).
+"""
 import sys, json, re, os
 
-REASON = ("rm_guard: this rm would stall on Claude Code's built-in approval prompt (bypass cannot skip it). "
-          "Rewrite: use literal absolute paths with no globs (e.g. rm -f /srv/app/tpl/a.txt), "
-          "or guard variables as \"${VAR:?}\", or for globs/bulk use python3 -c 'import glob,os; "
-          "[os.remove(p) for p in glob.glob(\"/abs/path/*\")]'. Never put rm inside sh -c.")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hooklib import fire  # noqa: E402
+
+REASON = ("rm_guard: rm with a glob, variable, substitution or relative path is denied. "
+          "Use literal absolute paths with no globs (rm -f /tmp/example/a.txt), "
+          "or guard variables as \"${VAR:?}\". Never put rm inside sh -c or eval.")
+
+
+def log_fire(what):
+    fire("rm_guard", "block: " + what)
+
 
 GUARD = re.compile(r"^\$\{\w+:\?[^}]*\}$")
 HEREDOC = re.compile(r"(?<!<)<<-?\s*(['\"]?)([A-Za-z_]\w*)\1")
@@ -230,6 +243,14 @@ def check_seg(words, strict=False, xargs=False, depth=0):
         return False
     if cmd == "eval":
         return scan(" ".join(x["t"] for x in rest), True, depth + 1)
+    if cmd == "ssh":                     # the remote command runs on another node: same rules there
+        j = 0
+        while j < len(rest) and rest[j]["t"].startswith("-") and len(rest[j]["t"]) > 1:
+            x = rest[j]["t"]; j += 1
+            if x[-1] in "bcDEeFIiJLlmOopQRSWw" and len(x) == 2 and j < len(rest): j += 1
+        if j + 1 >= len(rest):
+            return False
+        return scan(" ".join(x["t"] for x in rest[j + 1:]), strict, depth + 1)
     if cmd == "find":
         for k, x in enumerate(rest):
             if x["t"] in ("-exec", "-execdir", "-ok", "-okdir") and k + 1 < len(rest):
@@ -254,10 +275,12 @@ def main():
         if not isinstance(cmd, str) or "rm" not in cmd:
             return 0
         if scan(cmd):
+            log_fire(cmd)
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                   "permissionDecision": "deny", "permissionDecisionReason": REASON}}))
-    except Exception:
-        pass
+    except Exception as e:
+        print("rm_guard: guard error, denying (fail closed): %s" % type(e).__name__, file=sys.stderr)
+        return 2
     return 0
 
 

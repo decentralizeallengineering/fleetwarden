@@ -6,11 +6,24 @@ Governance hooks and a session launcher for Claude Code. The hooks keep sessions
 hanging in unbounded wait loops, polling on tight schedules, writing to a protected directory or spawning expensive
 subagents, and they re-inject standing rules after every compaction. Python 3 standard library only.
 
+## Also here
+
+Each folder has its own README and tests.
+
+| folder | what it does |
+|---|---|
+| [`usage-kit`](usage-kit) | One command installs a chosen set of these hooks, a status line with the 5-hour and 7-day meters, and spend per project. `uninstall.sh` takes it out again. |
+| [`leanagents`](leanagents) | Sends default subagent calls to small-prompt agents and cheaper models. |
+| [`intentpin`](intentpin) | Puts your own words into every session start and after every compaction, newest first. |
+| [`hushwire`](hushwire) | Stops status-only and repeated messages between sessions; batches the rest. |
+| [`trash30`](trash30) | A trash folder that empties itself after 30 days: where files go when `rm` is denied. |
+| [`addonly`](addonly) | Put a file into a folder you only ever add to; never overwrites. |
+
 ## What is in it
 
 | File | Hook event | Effect |
 | --- | --- | --- |
-| `hooks/rm_guard.py` | PreToolUse Bash | Denies `rm`/`rmdir` forms that trigger the built-in approval prompt (globs, unguarded `$var`, relative paths, `rm` inside `sh -c`, `xargs rm`, `find -exec rm`). Literal absolute paths and `"${VAR:?}"` pass. |
+| `hooks/rm_guard.py` | PreToolUse Bash | Denies `rm`/`rmdir` forms that can delete more than intended or stall on the built-in approval prompt: globs, unguarded `$var`, relative paths, `rm` inside `sh -c` or an `ssh` command, `xargs rm`, `find -exec rm`. Literal absolute paths and `"${VAR:?}"` pass. If the guard itself fails, it denies. |
 | `hooks/wait_guard.py` | PreToolUse Bash | Blocks unbounded `until/while ... sleep` loops and `pgrep -f` patterns that match their own command line. |
 | `hooks/protected_dir_guard.py` | PreToolUse Bash, Write, Edit | Makes one directory read-only except an allow list. |
 | `hooks/protected_set_guard.py` | PreToolUse Bash | Blocks destructive commands (rm, mv-over, truncate, redirects, dd, mkfs, wipefs, zpool destroy, xargs/find/ssh/`sh -c` forms) that touch a configurable protected set, or a disk whose filesystem holds one. Complements `protected_dir_guard.py`, which protects a single tree from Write/Edit. |
@@ -23,9 +36,7 @@ subagents, and they re-inject standing rules after every compaction. Python 3 st
 | `hooks/rtk_widen.py` | PreToolUse Bash | Rewrites Bash commands through the `rtk` output filter when `rtk` is installed; no-op otherwise. |
 | `hooks/hooklib.py` | helper | Fire log (`$HOOK_FIRES_LOG`, default `~/.claude/hook-fires.log`) and command-text cleaning shared by the hooks above. |
 | `hooks/commit-msg-strip-trailers` | git commit-msg | Strips `Co-Authored-By:`, `Claude-Session:` and "Generated with" lines from commit messages. Install: `cp hooks/commit-msg-strip-trailers .git/hooks/commit-msg`. |
-| `hooks/agent_lean.py` | PreToolUse Agent | Routes default subagent calls to small-prompt agents (`examples/agents`). |
 | `hooks/cadence_guard.py` | PreToolUse ScheduleWakeup, CronCreate | Raises wakeup delays to a floor of 900 s and refuses sub-hourly crons. |
-| `hooks/intent_inject.py` | SessionStart | Injects an intent summary plus the tail of a rules file, deduplicated per session. |
 | `hooks/_role.py` | helper | Session role from `$CLAUDE_ROLE`, else the transcript's project folder. |
 | `bin/claude-session-up` | | Starts one long-lived session in a tmux socket from an env file. |
 | `systemd/claude@.service` | | User unit template that runs the launcher. |
@@ -33,10 +44,10 @@ subagents, and they re-inject standing rules after every compaction. Python 3 st
 ## Install
 
     mkdir -p ~/.claude/hooks ~/.local/bin ~/.config/systemd/user ~/.config/claude-sessions ~/.claude/agents
-    cp hooks/*.py hooks/hookrun hooks/worker_caps.json ~/.claude/hooks/
+    cp leanagents/leanagents.py intentpin/intentpin.py hooks/*.py hooks/hookrun hooks/worker_caps.json ~/.claude/hooks/
     cp bin/claude-session-up ~/.local/bin/
     cp systemd/claude@.service ~/.config/systemd/user/
-    cp examples/agents/*.md ~/.claude/agents/
+    cp leanagents/agents/*.md ~/.claude/agents/
 
 Merge the `hooks` object from `examples/settings.hooks.json` into `~/.claude/settings.json`.
 
@@ -45,15 +56,15 @@ Merge the `hooks` object from `examples/settings.hooks.json` into `~/.claude/set
 All settings are environment variables with defaults; set them in the hook command or the session env file.
 
 - `PROTECTED_DIR` (absolute path; unset disables the guard), `PROTECTED_DIR_ALLOW` (default `PROPOSALS.md,drafts/`), `PROTECTED_DIR_ADMIN` (roles allowed to edit).
-- `INTENT_FILE` (default `~/.config/fleetwarden/intent.md`), `RULES_FILE` or `RULES_NAME` (default `RULES.md`, searched from the session cwd upward), `RULES_CAP` (default 3000 bytes), `HOOK_STATE_DIR`.
+- What `intentpin` injects: see [`intentpin/`](intentpin).
 - `CADENCE_NO_WAKEUP_ROLES`, `CADENCE_OVERRIDE_FILE` (JSON `{"role": seconds}`), `TICK_POLICY` (optional executable printing `<seconds> <reason>`).
-- `AGENT_LEAN_BUILD`, `AGENT_LEAN_SEARCH`, `AGENT_LEAN_ANALYSIS_MODEL`.
+- Where `leanagents` routes: see [`leanagents/`](leanagents).
 - `SUDO_GUARD_PROTECTED` (colon-separated paths) or `~/.config/fleetwarden/protected-paths` (one per line; defaults to `~/.ssh`, `~/.claude/projects`, `~/.claude/.credentials.json`), `SUDO_GUARD_NAMES` (file names protected anywhere), `SUDO_GUARD_APPEND_ONLY` (directory names where `>>` stays allowed), `SUDO_GUARD_LOG`; `RM_GUARD_ALLOWED` (extra roots for `rm_catastrophe_guard`); `HAIKU_CAP`; `HOOK_FIRES_LOG`.
 - `WORKER_CAPS` (registry file), `WORKER_CAP_STATE` (state directory), `HOOKRUN_TIMEOUT` (seconds, default 30).
-- `COST_STACK_OFF=1` disables `agent_lean` and `cadence_guard`.
+- `COST_STACK_OFF=1` disables `cadence_guard`.
 - Sessions: copy `examples/session.env` to `~/.config/claude-sessions/NAME.env`, then `systemctl --user enable --now claude@NAME`.
 
-An internal error in a hook never blocks a tool call. A missing hook file does, unless the hook is started through `hookrun`, as in the example settings; there, guards block when they are missing or crash.
+An internal error in a hook never blocks a tool call, except in `rm_guard`. A missing hook file does, unless the hook is started through `hookrun`, as in the example settings; there, guards block when they are missing or crash.
 
 ## Example
 
@@ -64,10 +75,6 @@ prints a `permissionDecision: deny` JSON with the rewrite advice. The newer guar
     echo '{"tool_name":"Bash","tool_input":{"command":"rm -rf ~"},"cwd":"/tmp"}' | python3 hooks/rm_catastrophe_guard.py; echo $?
 
 prints the reason and `2`. Run the tests with `python3 -m pytest`.
-
-## See also
-
-See also: intentpin, leanagents
 
 ## License
 

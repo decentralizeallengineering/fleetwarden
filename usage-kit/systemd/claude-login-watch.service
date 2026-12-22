@@ -1,0 +1,7 @@
+[Unit]
+Description=Alarm when the Claude Code login has expired (usage-kit)
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/claude-login-watch
+SuccessExitStatus=1

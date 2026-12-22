@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""cost-top: where your Claude Code tokens went, per project (or per session), from local transcripts.
+
+  cost-top              last 24 hours, by project
+  cost-top 6            last 6 hours
+  cost-top 24 --sessions   by project and session id
+
+Reads the usage blocks in ~/.claude/projects/*/*.jsonl (subagent transcripts included).
+Reads no credentials and calls no network.
+W is a rough cost weight in thousands of tokens:
+  W = input + 1.25 * cache_write + 0.1 * cache_read + 5 * output
+Models are not priced separately, so compare rows, not dollars.
+"""
+import collections, datetime, glob, json, os, sys, time
+
+
+def main(argv):
+    if argv[:1] in (["-h"], ["--help"]):
+        print(__doc__.strip()); return 0
+    nums = [a for a in argv if not a.startswith("-")]
+    try:
+        hours = float(nums[0]) if nums else 24.0
+    except ValueError:
+        print("usage: cost-top [hours] [--sessions]", file=sys.stderr); return 2
+    by_sess = "--sessions" in argv
+    root = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR", os.path.expanduser("~/.claude")), "projects")
+    home_slug = os.path.expanduser("~").replace("/", "-") + "-"
+    cut = time.time() - hours * 3600
+    agg = collections.defaultdict(lambda: [0, 0, 0, 0, 0])
+    for p in glob.glob(root + "/*/**/*.jsonl", recursive=True):
+        if os.path.getmtime(p) < cut:
+            continue
+        rel = os.path.relpath(p, root).split(os.sep)
+        proj = rel[0][len(home_slug):] if rel[0].startswith(home_slug) else rel[0]
+        sid = rel[1][:-6] if len(rel) == 2 else rel[1]
+        key = "%s:%s" % (proj, sid[:8]) if by_sess else proj
+        seen = set()
+        for line in open(p, errors="ignore"):
+            if '"usage"' not in line:
+                continue
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            m = d.get("message") or {}
+            u = m.get("usage")
+            if not u or d.get("type") != "assistant":
+                continue
+            try:
+                t = datetime.datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00")).timestamp()
+            except Exception:
+                continue
+            k = m.get("id") or d.get("uuid")
+            if t < cut or k in seen:
+                continue
+            seen.add(k)
+            a = agg[key]
+            a[0] += 1; a[1] += u.get("input_tokens", 0); a[2] += u.get("cache_creation_input_tokens", 0)
+            a[3] += u.get("cache_read_input_tokens", 0); a[4] += u.get("output_tokens", 0)
+    rows = sorted((((a[1] + 1.25 * a[2] + 0.1 * a[3] + 5 * a[4]) / 1000), k, a) for k, a in agg.items())[::-1]
+    tot = sum(r[0] for r in rows) or 1
+    print("last %gh  %-34s%6s%9s%9s%7s%8s%5s" % (hours, "project" + (":session" if by_sess else ""), "turns", "in+cw K", "cread K", "out K", "W K", "%"))
+    for w, k, a in rows[:20]:
+        print("%10s%-34s%6d%9.0f%9.0f%7.0f%8.0f%5.0f" % ("", k[:33], a[0], (a[1] + a[2]) / 1000, a[3] / 1000, a[4] / 1000, w, 100 * w / tot))
+    print("%10s%-34s%6d%9s%9s%7s%8.0f" % ("", "TOTAL", sum(r[2][0] for r in rows), "", "", "", tot if rows else 0))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

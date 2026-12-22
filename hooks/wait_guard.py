@@ -3,7 +3,10 @@
 Rule 1: pgrep/pkill -f whose pattern self-matches the bash command line (no [x] bracket trick).
 Rule 2: until/while loop containing sleep with no bound (timeout, counter, seq, $SECONDS, date deadline, break).
 run_in_background skips rule 2 only. Block = exit 2 + one-line stderr. Any internal error = exit 0."""
-import sys, json, re
+import sys, json, re, os
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hooklib import fire  # noqa: E402
 
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?\n[ \t]*\2[ \t]*(?=\n|$)", re.S)
 PG = re.compile(r"""\b(pgrep|pkill)\b((?:\s+-[A-Za-z0-9]+)*)\s+(?:--\s+)?("[^"]*"|'[^']*'|[^\s;&|)<>]+)""")
@@ -68,6 +71,7 @@ def main():
     except Exception:
         return 0
     if why:
+        fire("wait_guard", "block: " + why)
         sys.stderr.write("wait_guard: " + why.replace("\n", " ") + "\n")
         return 2
     return 0

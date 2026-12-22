@@ -6,7 +6,7 @@ refuses linked folders, and proves afterwards that the folder changed by exactly
 Standard library only, one file of code.
 
 ```
-pip install git+https://github.com/decentralizeallengineering/addonly
+pip install "git+https://github.com/decentralizeallengineering/fleetwarden#subdirectory=addonly"
 ```
 
 ## 30-second tour
@@ -59,7 +59,7 @@ pip install -e ".[test]" && pytest
 
 ## Related
 
-- [trash30](https://github.com/decentralizeallengineering/trash30): the other half, a trash folder that empties itself after 30 days
+- [trash30](https://github.com/decentralizeallengineering/fleetwarden/tree/main/trash30): the other half, a trash folder that empties itself after 30 days
 - [all tools](https://github.com/decentralizeallengineering): the index of this account
 
 Licence: Apache-2.0.
