@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$HOME/.claude/hooks/intent_inject.py\""
+            "command": "\"$HOME/.claude/hooks/hookrun\" \"$HOME/.claude/hooks/intent_inject.py\""
           }
         ]
       }
@@ -16,31 +16,31 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$HOME/.claude/hooks/rm_guard.py\""
+            "command": "\"$HOME/.claude/hooks/hookrun\" \"$HOME/.claude/hooks/rm_guard.py\""
           },
           {
             "type": "command",
-            "command": "python3 \"$HOME/.claude/hooks/wait_guard.py\""
+            "command": "\"$HOME/.claude/hooks/hookrun\" \"$HOME/.claude/hooks/wait_guard.py\""
           },
           {
             "type": "command",
-            "command": "python3 \"$HOME/.claude/hooks/protected_dir_guard.py\""
+            "command": "\"$HOME/.claude/hooks/hookrun\" \"$HOME/.claude/hooks/protected_dir_guard.py\""
           },
           {
             "type": "command",
-            "command": "python3 \"$HOME/.claude/hooks/protected_set_guard.py\""
+            "command": "\"$HOME/.claude/hooks/hookrun\" \"$HOME/.claude/hooks/protected_set_guard.py\""
           },
           {
             "type": "command",
-            "command": "python3 \"$HOME/.claude/hooks/rm_catastrophe_guard.py\""
+            "command": "\"$HOME/.claude/hooks/hookrun\" \"$HOME/.claude/hooks/rm_catastrophe_guard.py\""
           },
           {
             "type": "command",
-            "command": "python3 \"$HOME/.claude/hooks/hang_guard.py\""
+            "command": "\"$HOME/.claude/hooks/hookrun\" \"$HOME/.claude/hooks/hang_guard.py\""
           },
           {
             "type": "command",
-            "command": "python3 \"$HOME/.claude/hooks/kill_guard.py\""
+            "command": "\"$HOME/.claude/hooks/hookrun\" \"$HOME/.claude/hooks/kill_guard.py\""
           }
         ]
       },
@@ -49,7 +49,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$HOME/.claude/hooks/protected_dir_guard.py\""
+            "command": "\"$HOME/.claude/hooks/hookrun\" \"$HOME/.claude/hooks/protected_dir_guard.py\""
           }
         ]
       },
@@ -58,7 +58,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$HOME/.claude/hooks/agent_lean.py\""
+            "command": "\"$HOME/.claude/hooks/hookrun\" \"$HOME/.claude/hooks/agent_lean.py\""
           }
         ]
       },
@@ -67,7 +67,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$HOME/.claude/hooks/cadence_guard.py\""
+            "command": "\"$HOME/.claude/hooks/hookrun\" \"$HOME/.claude/hooks/cadence_guard.py\""
           }
         ]
       },
@@ -76,7 +76,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$HOME/.claude/hooks/haiku_cap.py\""
+            "command": "\"$HOME/.claude/hooks/hookrun\" \"$HOME/.claude/hooks/haiku_cap.py\""
+          },
+          {
+            "type": "command",
+            "command": "\"$HOME/.claude/hooks/hookrun\" \"$HOME/.claude/hooks/worker_cap.py\""
           }
         ]
       }

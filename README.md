@@ -18,6 +18,8 @@ subagents, and they re-inject standing rules after every compaction. Python 3 st
 | `hooks/hang_guard.py` | PreToolUse Bash | Blocks `sleep` over 300 s, `tail -f`, `watch`, builtin `wait`, editors and pagers unless `timeout N` or background. Complements `wait_guard.py` (loops and self-matching `pgrep`). |
 | `hooks/kill_guard.py` | PreToolUse Bash | Blocks `kill`/`pkill`/`killall` that resolve to pid 1, claude processes, the tmux server, sshd, systemd or unnamed qemu VMs. |
 | `hooks/haiku_cap.py` | PreToolUse (all tools) | Denies further tool calls from a Haiku subagent once its prompt passes `HAIKU_CAP` tokens (default 85000) and orders it to answer. |
+| `hooks/worker_cap.py` | PreToolUse (all tools) | A context limit per subagent that follows the work: it rises by a step each time the subagent reaches it with work written since the last limit, up to a maximum; a subagent that wrote nothing is told to checkpoint and finish. Limits per agent type in `hooks/worker_caps.json`; `ctx: 300K` in a brief sets the start for one run. |
+| `hooks/hookrun` | launcher | Runs any hook above so that a broken one cannot stop the session. `python3 missing.py` exits 2, and exit 2 blocks the tool call, so one renamed file blocks every call. Under `hookrun` a helper hook that is missing or slow is skipped and logged; a guard that is missing or crashes blocks. |
 | `hooks/rtk_widen.py` | PreToolUse Bash | Rewrites Bash commands through the `rtk` output filter when `rtk` is installed; no-op otherwise. |
 | `hooks/hooklib.py` | helper | Fire log (`$HOOK_FIRES_LOG`, default `~/.claude/hook-fires.log`) and command-text cleaning shared by the hooks above. |
 | `hooks/commit-msg-strip-trailers` | git commit-msg | Strips `Co-Authored-By:`, `Claude-Session:` and "Generated with" lines from commit messages. Install: `cp hooks/commit-msg-strip-trailers .git/hooks/commit-msg`. |
@@ -31,7 +33,7 @@ subagents, and they re-inject standing rules after every compaction. Python 3 st
 ## Install
 
     mkdir -p ~/.claude/hooks ~/.local/bin ~/.config/systemd/user ~/.config/claude-sessions ~/.claude/agents
-    cp hooks/*.py ~/.claude/hooks/
+    cp hooks/*.py hooks/hookrun hooks/worker_caps.json ~/.claude/hooks/
     cp bin/claude-session-up ~/.local/bin/
     cp systemd/claude@.service ~/.config/systemd/user/
     cp examples/agents/*.md ~/.claude/agents/
@@ -47,10 +49,11 @@ All settings are environment variables with defaults; set them in the hook comma
 - `CADENCE_NO_WAKEUP_ROLES`, `CADENCE_OVERRIDE_FILE` (JSON `{"role": seconds}`), `TICK_POLICY` (optional executable printing `<seconds> <reason>`).
 - `AGENT_LEAN_BUILD`, `AGENT_LEAN_SEARCH`, `AGENT_LEAN_ANALYSIS_MODEL`.
 - `SUDO_GUARD_PROTECTED` (colon-separated paths) or `~/.config/fleetwarden/protected-paths` (one per line; defaults to `~/.ssh`, `~/.claude/projects`, `~/.claude/.credentials.json`), `SUDO_GUARD_NAMES` (file names protected anywhere), `SUDO_GUARD_APPEND_ONLY` (directory names where `>>` stays allowed), `SUDO_GUARD_LOG`; `RM_GUARD_ALLOWED` (extra roots for `rm_catastrophe_guard`); `HAIKU_CAP`; `HOOK_FIRES_LOG`.
+- `WORKER_CAPS` (registry file), `WORKER_CAP_STATE` (state directory), `HOOKRUN_TIMEOUT` (seconds, default 30).
 - `COST_STACK_OFF=1` disables `agent_lean` and `cadence_guard`.
 - Sessions: copy `examples/session.env` to `~/.config/claude-sessions/NAME.env`, then `systemctl --user enable --now claude@NAME`.
 
-All hooks fail open: an internal error never blocks a tool call.
+An internal error in a hook never blocks a tool call. A missing hook file does, unless the hook is started through `hookrun`, as in the example settings; there, guards block when they are missing or crash.
 
 ## Example
 

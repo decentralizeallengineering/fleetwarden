@@ -1,0 +1,6 @@
+{
+ "general-purpose": {"base": 250000, "step": 50000, "max": 850000},
+ "Explore": {"base": 150000, "step": 25000, "max": 400000},
+ "lean-build": {"base": 250000, "step": 50000, "max": 850000},
+ "lean-search": {"base": 150000, "step": 25000, "max": 400000}
+}

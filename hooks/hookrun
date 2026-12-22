@@ -1,0 +1,23 @@
+#!/bin/sh
+# hookrun FILE.py [args]: launch a Claude Code hook so that a broken hook cannot stop the session.
+# Why: python3 exits 2 when its file is missing, and exit 2 from a PreToolUse hook blocks the call. One renamed hook file
+#   therefore blocks every tool call in every session.
+# Helper hooks fail open: a missing file or a run over HOOKRUN_TIMEOUT seconds (default 30) is logged and passes.
+# Guards fail closed: when the name holds "guard", or is a line of guards.list next to this file, anything but exit 0 or 2 blocks.
+# Log: $HOOK_FIRES_LOG, default ~/.claude/hook-fires.log.
+f=$1; d=$(dirname "$0"); t=${HOOKRUN_TIMEOUT:-30}; log=${HOOK_FIRES_LOG:-$HOME/.claude/hook-fires.log}
+say() { printf '%s\thookrun\t%s: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$f" >> "$log" 2>/dev/null; echo "hookrun: $1: $f" >&2; }
+bn=$(basename "$f"); guard=0
+case $bn in *guard*) guard=1;; esac
+grep -qxF "$bn" "$d/guards.list" 2>/dev/null && guard=1
+if [ ! -f "$f" ]; then
+  [ $guard = 1 ] && { say "guard file missing, call blocked"; exit 2; }
+  say "hook file missing, skipped"; exit 0
+fi
+timeout -k 2 "$t" python3 "$@"; rc=$?
+case $rc in
+  0|2) exit $rc;;
+  124|137) [ $guard = 0 ] && { say "over ${t}s, stopped"; exit 0; };;
+esac
+[ $guard = 1 ] && { say "guard failed (exit $rc), call blocked"; exit 2; }
+exit $rc
