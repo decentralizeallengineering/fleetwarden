@@ -1,12 +1,12 @@
-![fleetwarden](docs/banner.webp)
+![fleetwarden](docs/banner.gif)
 
 # fleetwarden
 
-**Guards for coding agents that run on their own.** Claude Code hooks against runaway deletes, kills, endless waits and runaway subagents, and a launcher for long sessions.
+Claude Code hooks that stop dangerous shell commands, endless waits and oversized subagents, and a launcher for long sessions.
 
-[![tests](https://img.shields.io/github/actions/workflow/status/decentralizeallengineering/fleetwarden/tests.yml?label=tests&labelColor=000000)](https://github.com/decentralizeallengineering/fleetwarden/actions) [![release](https://img.shields.io/github/v/release/decentralizeallengineering/fleetwarden?color=f0dfae&labelColor=000000)](https://github.com/decentralizeallengineering/fleetwarden/releases) [![python](https://img.shields.io/badge/python-3.9%2B-f0dfae?labelColor=000000)](https://github.com/decentralizeallengineering/fleetwarden#readme) [![license](https://img.shields.io/badge/license-Apache--2.0-f0dfae?labelColor=000000)](LICENSE)
+The number in the picture: ten commands were given to the hooks: six stopped, four passed. Nothing was executed.
 
-![Ten shell commands and the verdict of the hooks: six dangerous ones stopped, four safe ones pass](docs/result.png)
+Python 3.9+. Apache-2.0.
 
 ## What is in it
 
