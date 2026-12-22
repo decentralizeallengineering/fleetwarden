@@ -1,23 +1,10 @@
+![Ten shell commands and the verdict of the hooks: six dangerous ones stopped, four safe ones pass](docs/result.png)
+
 # fleetwarden
 
-[![tests](https://github.com/decentralizeallengineering/fleetwarden/actions/workflows/tests.yml/badge.svg)](https://github.com/decentralizeallengineering/fleetwarden/actions/workflows/tests.yml) ![license](https://img.shields.io/badge/license-Apache--2.0-blue)
+**Guards for coding agents that run on their own.** Claude Code hooks against runaway deletes, kills, endless waits and runaway subagents, and a launcher for long sessions.
 
-Governance hooks and a session launcher for Claude Code. The hooks keep sessions from stalling on approval prompts,
-hanging in unbounded wait loops, polling on tight schedules, writing to a protected directory or spawning expensive
-subagents, and they re-inject standing rules after every compaction. Python 3 standard library only.
-
-## Also here
-
-Each folder has its own README and tests.
-
-| folder | what it does |
-|---|---|
-| [`usage-kit`](usage-kit) | One command installs a chosen set of these hooks, a status line with the 5-hour and 7-day meters, and spend per project. `uninstall.sh` takes it out again. |
-| [`leanagents`](leanagents) | Sends default subagent calls to small-prompt agents and cheaper models. |
-| [`intentpin`](intentpin) | Puts your own words into every session start and after every compaction, newest first. |
-| [`hushwire`](hushwire) | Stops status-only and repeated messages between sessions; batches the rest. |
-| [`trash30`](trash30) | A trash folder that empties itself after 30 days: where files go when `rm` is denied. |
-| [`addonly`](addonly) | Put a file into a folder you only ever add to; never overwrites. |
+[![tests](https://github.com/decentralizeallengineering/fleetwarden/actions/workflows/tests.yml/badge.svg)](https://github.com/decentralizeallengineering/fleetwarden/actions) [![release](https://img.shields.io/github/v/release/decentralizeallengineering/fleetwarden?color=1C2A4C)](https://github.com/decentralizeallengineering/fleetwarden/releases) [![python](https://img.shields.io/badge/python-3.9%2B-1C2A4C)](https://github.com/decentralizeallengineering/fleetwarden#readme) [![license](https://img.shields.io/badge/license-Apache--2.0-1C2A4C)](LICENSE)
 
 ## What is in it
 
@@ -75,6 +62,19 @@ prints a `permissionDecision: deny` JSON with the rewrite advice. The newer guar
     echo '{"tool_name":"Bash","tool_input":{"command":"rm -rf ~"},"cwd":"/tmp"}' | python3 hooks/rm_catastrophe_guard.py; echo $?
 
 prints the reason and `2`. Run the tests with `python3 -m pytest`.
+
+## Also here
+
+Each folder has its own README and tests.
+
+| folder | what it does |
+|---|---|
+| [`usage-kit`](usage-kit) | One command installs a chosen set of these hooks, a status line with the 5-hour and 7-day meters, and spend per project. `uninstall.sh` takes it out again. |
+| [`leanagents`](leanagents) | Sends default subagent calls to small-prompt agents and cheaper models. |
+| [`intentpin`](intentpin) | Puts your own words into every session start and after every compaction, newest first. |
+| [`hushwire`](hushwire) | Stops status-only and repeated messages between sessions; batches the rest. |
+| [`trash30`](trash30) | A trash folder that empties itself after 30 days: where files go when `rm` is denied. |
+| [`addonly`](addonly) | Put a file into a folder you only ever add to; never overwrites. |
 
 ## License
 
