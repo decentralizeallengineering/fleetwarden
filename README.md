@@ -1,10 +1,12 @@
-![Ten shell commands and the verdict of the hooks: six dangerous ones stopped, four safe ones pass](docs/result.png)
+![fleetwarden](docs/banner.webp)
 
 # fleetwarden
 
 **Guards for coding agents that run on their own.** Claude Code hooks against runaway deletes, kills, endless waits and runaway subagents, and a launcher for long sessions.
 
-[![tests](https://github.com/decentralizeallengineering/fleetwarden/actions/workflows/tests.yml/badge.svg)](https://github.com/decentralizeallengineering/fleetwarden/actions) [![release](https://img.shields.io/github/v/release/decentralizeallengineering/fleetwarden?color=1C2A4C)](https://github.com/decentralizeallengineering/fleetwarden/releases) [![python](https://img.shields.io/badge/python-3.9%2B-1C2A4C)](https://github.com/decentralizeallengineering/fleetwarden#readme) [![license](https://img.shields.io/badge/license-Apache--2.0-1C2A4C)](LICENSE)
+[![tests](https://img.shields.io/github/actions/workflow/status/decentralizeallengineering/fleetwarden/tests.yml?label=tests&labelColor=000000)](https://github.com/decentralizeallengineering/fleetwarden/actions) [![release](https://img.shields.io/github/v/release/decentralizeallengineering/fleetwarden?color=f0dfae&labelColor=000000)](https://github.com/decentralizeallengineering/fleetwarden/releases) [![python](https://img.shields.io/badge/python-3.9%2B-f0dfae?labelColor=000000)](https://github.com/decentralizeallengineering/fleetwarden#readme) [![license](https://img.shields.io/badge/license-Apache--2.0-f0dfae?labelColor=000000)](LICENSE)
+
+![Ten shell commands and the verdict of the hooks: six dangerous ones stopped, four safe ones pass](docs/result.png)
 
 ## What is in it
 
