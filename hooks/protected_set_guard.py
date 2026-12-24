@@ -2,7 +2,9 @@
 """protected_set_guard.py: Claude Code PreToolUse hook for the Bash tool (matcher "Bash").
 
 Purpose: a configurable protected set (backups, history, keys) that no session may delete or overwrite.
-Config: see configure() below. Fire log: $SUDO_GUARD_LOG (default ~/.claude/protected-set-guard.log).
+Config: $SUDO_GUARD_PROTECTED (colon-separated paths) or ~/.config/fleetwarden/protected-paths (one per line),
+$SUDO_GUARD_NAMES (file names protected anywhere), $SUDO_GUARD_APPEND_ONLY (folder names where >> stays allowed).
+Fire log: $SUDO_GUARD_LOG (default ~/.claude/protected-set-guard.log).
 
 Input: hook JSON on stdin (tool_input.command, cwd).
 Output: exit 2 with a one-line reason on stderr to BLOCK; exit 0 to allow.
