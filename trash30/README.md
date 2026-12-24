@@ -22,6 +22,9 @@ $ trash30 purge --dry-run      # prints what a purge would remove; run purge dai
 
 ## Why not `rm` or a desktop trash
 
+On a desktop take [trash-cli](https://github.com/andreafrancia/trash-cli), the known tool for the system trash.
+Take trash30 when agents put files away: a reason beside each file, and paths that must never go in.
+
 - A put is one `rename` into `<root>/<date>/<original absolute path>`. No copy, so it is
   instant and keeps permissions. Same filesystem only; otherwise it refuses.
 - `purge` judges age by the date in the folder name, never by file mtime, so old files
