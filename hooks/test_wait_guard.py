@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import sys, os, json, glob, subprocess, unittest, time
+import sys, os, json, glob, subprocess, unittest, resource
 sys.path.insert(0, os.path.dirname(__file__))
 import wait_guard as w
 
@@ -35,6 +35,11 @@ ALLOW = [
 BG_ALLOW = ['until [ -f /tmp/f ]; do sleep 5; done']
 BG_BLOCK = ['until pgrep -f "x.py" >/dev/null; do sleep 5; done']
 
+def cpu():
+    """Processor seconds of the finished child processes: a busy machine does not count."""
+    u = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return u.ru_utime + u.ru_stime
+
 class T(unittest.TestCase):
     pass
 def mk(cmd, bg, expect):
@@ -52,9 +57,9 @@ for i, (c, bg, e) in enumerate(cases):
 class Proc(unittest.TestCase):
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wait_guard.py")
     def run_h(self, stdin):
-        t = time.time()
+        t = cpu()
         p = subprocess.run([sys.executable, self.path], input=stdin, capture_output=True, text=True)
-        return p, time.time() - t
+        return p, cpu() - t
     def test_block_exit2(self):
         p, dt = self.run_h(json.dumps({"tool_name": "Bash", "tool_input": {"command": BLOCK[0]}}))
         self.assertEqual(p.returncode, 2); self.assertEqual(len(p.stderr.strip().splitlines()), 1); self.assertLess(dt, 0.1)

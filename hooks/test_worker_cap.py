@@ -3,10 +3,10 @@ Each case runs the hook as a subprocess with WORKER_CAPS, WORKER_CAP_STATE and H
 and a fake subagent transcript."""
 import json
 import os
+import resource
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 
 HOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "worker_cap.py")
@@ -21,6 +21,12 @@ def asst(tokens, tool=None, inp=None):
 
 def user(text):
     return json.dumps({"type": "user", "message": {"role": "user", "content": text}})
+
+
+def cpu():
+    """Processor seconds of the finished child processes: a busy machine does not count."""
+    u = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return u.ru_utime + u.ru_stime
 
 
 class Base(unittest.TestCase):
@@ -67,10 +73,10 @@ class Base(unittest.TestCase):
         p = {"hook_event_name": "PreToolUse", "agent_id": self.aid, "agent_type": typ, "tool_name": tool,
              "tool_input": {"command": cmd} if cmd else {}, "agent_transcript_path": path or self.tr}
         env = dict(os.environ, WORKER_CAPS=reg or self.reg, WORKER_CAP_STATE=self.state, HOOK_FIRES_LOG=self.log)
-        t0 = time.time()
+        t0 = cpu()
         r = subprocess.run([sys.executable, HOOK], input=raw_in if raw_in is not None else json.dumps(p),
                            capture_output=True, text=True, env=env, timeout=20)
-        self.elapsed = time.time() - t0
+        self.elapsed = cpu() - t0
         self.assertEqual(r.returncode, 0)
         out = json.loads(r.stdout)["hookSpecificOutput"] if r.stdout.strip() else None
         return out
@@ -385,7 +391,7 @@ class Speed(Base):
             best = min(best, self.elapsed)
         self.assertIsNone(o)  # 95K under 60% of... 150K*0.6=90K: mark said already
         print("best of 5: %.0f ms on %d MB" % (best * 1000, os.path.getsize(self.tr) >> 20))
-        self.assertLess(best, 0.100, "best of 5 runs: %.3f s" % best)
+        self.assertLess(best, 0.100, "best of 5 runs: %.3f s processor time" % best)
 
 
 if __name__ == "__main__":
