@@ -36,7 +36,7 @@ To remove everything: `./uninstall.sh`. See "Uninstall" below.
 ## What install.sh changes
 
 - Copies the hooks and `statusline.sh` to `~/.claude/usage-kit/`.
-- Copies `usage-resets`, `cost-top` and `claude-login-watch` to `~/.local/bin/`, and the agent files `lean-build.md` and `lean-search.md` to `~/.claude/agents/`. A file you already have is skipped, never overwritten.
+- Copies `usage-resets`, `cost-top` and `claude-login-watch` to `~/.local/bin/`, and the agent files `lean-build.md` and `lean-search.md` to `~/.claude/agents/`. A file you already have, or have changed since, is kept and named, never overwritten. The folder `~/.claude/usage-kit/` is the kit's own and is written again at each install.
 - Merges `~/.claude/settings.json` with `jq`. Your settings and hooks stay; the kit's hooks are added once, so running it again adds nothing. A backup `settings.json.bak-usage-kit-<time>` is written first.
 - The settings file keeps its mode, its owner and, if it is a link, the link. Versions before 23 December 2026 made it readable for every user of the machine (mode 644). If you installed one, run `chmod 600 ~/.claude/settings.json*`, and set up a linked file again.
 - Sets `statusLine` only if you have none. If you have one, it is kept: see "Status line".
@@ -99,8 +99,12 @@ or copy the snapshot block (the first `jq` call) from `statusline.sh` into yours
 
 ## Uninstall
 
-`./uninstall.sh` removes only the kit's entries from `settings.json` (your own hooks stay; a backup is written first). It disables the login timer if the kit enabled it. It moves every file the kit installed into `~/.claude/usage-kit-removed-<time>/`. It deletes nothing. Look in that folder, then delete it yourself.
+`./uninstall.sh` removes only the kit's entries from `settings.json` (your own hooks stay; a backup is written first). It disables the login timer if the kit enabled it. It moves every file the kit installed into `~/.claude/usage-kit-removed-<time>/`; an agent file you changed stays. It deletes nothing. Look in that folder, then delete it yourself.
+
+Remove the kit only this way: if you delete `~/.claude/usage-kit/` by hand, the settings still name its hooks and every Bash call is blocked. `./uninstall.sh` then takes them out of the settings.
+
+What stays: `~/.claude/hook-fires.log`, `~/.claude/usage-state.json` and the backups `~/.claude/settings.json.bak-usage-kit-*`. The settings hold what they held before, but `jq` may have changed spacing and dropped an empty hook list.
 
 ## Tested
 
-On Linux with Claude Code 2.1, jq 1.7 and Python 3.12, against a throwaway `HOME` that already had its own hooks, settings and a `lean-search` agent. Install ran twice with no duplicate entries and kept the user's own agent. Uninstall restored `settings.json` to exactly its state before install. The tests did not cover macOS or the systemd timer.
+On Linux with Claude Code 2.1, jq 1.7 and Python 3.12, against a throwaway `HOME` that already had its own hooks, settings and a `lean-search` agent. Install ran twice with no duplicate entries and kept the user's own agent. Uninstall gave `settings.json` its former content back. The tests did not cover macOS or the systemd timer.

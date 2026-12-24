@@ -2,7 +2,7 @@
 # usage-kit installer. Safe to run more than once.
 #   ./install.sh                     install hooks, status line, tools and agents
 #   ./install.sh --with-login-timer  also enable the claude-login-watch systemd user timer
-# It never overwrites a file you already have (it skips it and says so), and it merges
+# It never overwrites a file you already have or have changed (it keeps it and says so), and it merges
 # ~/.claude/settings.json with jq: your existing hooks stay, the kit's hooks are added once.
 # A backup of settings.json is written next to it before any change.
 set -euo pipefail
@@ -34,6 +34,10 @@ fi
 mkdir -p "$DEST/hooks" "$BIN" "$CLAUDE_DIR/agents"
 MANIFEST="$DEST/manifest.txt"
 touch "$MANIFEST"
+SUMS="$DEST/sums.txt"   # "checksum size<TAB>path" of each file as installed; the last line of a path counts
+touch "$SUMS"
+sum() { cksum < "$1"; }
+installed_sum() { awk -F '\t' -v p="$1" '$2 == p { s = $1 } END { print s }' "$SUMS"; }
 remember() { grep -qxF "$1" "$MANIFEST" || echo "$1" >> "$MANIFEST"; }
 
 # 1. Hooks and status line live inside the kit's own folder: always refreshed.
@@ -45,11 +49,19 @@ echo "hooks copied to $DEST/hooks"
 
 # 2. Tools and agents go to shared folders: copy only when absent or already ours.
 place() {   # place SRC DST
-  if [ -e "$2" ] && ! grep -qxF "$2" "$MANIFEST"; then
-    echo "skipped (you already have it): $2"
-    return
+  if [ -e "$2" ] || [ -L "$2" ]; then
+    if ! grep -qxF "$2" "$MANIFEST"; then
+      echo "skipped (you already have it): $2"
+      return
+    fi
+    if ! cmp -s "$1" "$2" && [ "$(installed_sum "$2")" != "$(sum "$2")" ]; then
+      echo "KEPT, not updated: $2 is not as the kit installed it."
+      echo "  Compare: diff \"$2\" \"$1\""
+      return
+    fi
   fi
   cp "$1" "$2"; chmod +x "$2" 2>/dev/null || true; remember "$2"; echo "installed: $2"
+  printf '%s\t%s\n' "$(sum "$2")" "$2" >> "$SUMS"
 }
 for t in "$KIT"/bin/*; do [ -f "$t" ] || continue; place "$t" "$BIN/$(basename "$t")"; done
 for f in "$KIT"/../leanagents/agents/*.md; do place "$f" "$CLAUDE_DIR/agents/$(basename "$f")"; done

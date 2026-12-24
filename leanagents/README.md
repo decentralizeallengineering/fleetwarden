@@ -40,7 +40,7 @@ four to six tools, which should shrink tool definitions too; that was not counte
 
 ## Install
 
-    mkdir -p ~/.claude/agents && cp agents/*.md ~/.claude/agents/
+    mkdir -p ~/.claude/agents && cp -n agents/*.md ~/.claude/agents/   # -n keeps an agent you already have
     pip install .        # gives the `leanagents` command; or call python3 leanagents.py directly
 
 ## Configure

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # usage-kit uninstaller. Removes the kit's entries from ~/.claude/settings.json (your own hooks
 # stay), disables the login timer if the kit enabled it, and moves every file the kit installed
-# into one folder, ~/.claude/usage-kit-removed-<time>. Nothing is deleted: check that folder,
+# into one folder, ~/.claude/usage-kit-removed-<time>. A file you changed stays. Nothing is deleted: check that folder,
 # then delete it yourself when you are sure.
 set -euo pipefail
 
@@ -34,7 +34,10 @@ if [ -f "$DEST/manifest.txt" ]; then
     case "$f" in */claude-login-watch.timer)
       command -v systemctl >/dev/null 2>&1 && systemctl --user disable --now claude-login-watch.timer 2>/dev/null || true ;;
     esac
-    if [ -e "$f" ]; then
+    was=$(awk -F '\t' -v p="$f" '$2 == p { s = $1 } END { print s }' "$DEST/sums.txt" 2>/dev/null || true)
+    if [ -e "$f" ] && [ -n "$was" ] && [ "$was" != "$(cksum < "$f")" ]; then
+      echo "KEPT: $f, you changed it"
+    elif [ -e "$f" ]; then
       mkdir -p "$OUT$(dirname "$f")"
       mv "$f" "$OUT$f"; echo "moved: $f"
     fi

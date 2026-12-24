@@ -70,15 +70,15 @@ To install all of them, with the agents and the session launcher:
     cp leanagents/leanagents.py intentpin/intentpin.py hooks/*.py hooks/hookrun hooks/worker_caps.json ~/.claude/hooks/
     cp bin/claude-session-up ~/.local/bin/
     cp systemd/claude@.service ~/.config/systemd/user/
-    cp leanagents/agents/*.md ~/.claude/agents/
+    cp -n leanagents/agents/*.md ~/.claude/agents/
 
-Then merge `examples/settings.hooks.json` into `~/.claude/settings.json`. The first lines of each file describe its other settings. Four old names (`hang_guard.py`, `rm_catastrophe_guard.py`, `protected_dir_guard.py`, `haiku_cap.py`) still work and name their replacement: see [`CHANGELOG.md`](CHANGELOG.md). For a long session in tmux that starts with your login, copy `examples/session.env` to `~/.config/claude-sessions/NAME.env` and run `systemctl --user enable --now claude@NAME`.
+`cp -n` keeps an agent of your own that has the same name; `diff leanagents/agents ~/.claude/agents` shows it. Then merge `examples/settings.hooks.json` into `~/.claude/settings.json`. The first lines of each file describe its other settings. Four old names (`hang_guard.py`, `rm_catastrophe_guard.py`, `protected_dir_guard.py`, `haiku_cap.py`) still work and name their replacement: see [`CHANGELOG.md`](CHANGELOG.md). For a long session in tmux that starts with your login, copy `examples/session.env` to `~/.config/claude-sessions/NAME.env` and run `systemctl --user enable --now claude@NAME`.
 
 ## Also here
 
 | Folder | What it does |
 |---|---|
-| [`usage-kit`](usage-kit) | One command installs the three hooks above, a status line with the 5-hour and 7-day meters, and spend per project. `uninstall.sh` takes it out again. |
+| [`usage-kit`](usage-kit) | Instead of the steps above: one command installs the same three hooks and others, a status line with the 5-hour and 7-day meters, and spend per project. `uninstall.sh` takes it out again. |
 | [`leanagents`](leanagents) | Sends default subagent calls to small-prompt agents and cheaper models. |
 | [`intentpin`](intentpin) | Puts your own words into every session start and after every compaction, newest first. |
 | [`hushwire`](hushwire) | Stops status-only and repeated messages between sessions; batches the rest. |

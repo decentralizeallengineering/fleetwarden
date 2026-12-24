@@ -73,3 +73,46 @@ def test_usage_kit_makes_new_settings_private(tmp_path):
     env["HOME"] = str(tmp_path)
     subprocess.run(["bash", str(ROOT / "usage-kit" / "install.sh")], env=env, check=True, capture_output=True)
     assert (tmp_path / ".claude" / "settings.json").stat().st_mode & 0o077 == 0
+
+
+@pytest.mark.skipif(not shutil.which("jq"), reason="needs jq")
+def test_usage_kit_keeps_what_you_changed_and_updates_the_rest(tmp_path):
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR"}
+    env["HOME"] = str(tmp_path)
+    kit = tmp_path / "clone"
+    for d in ("usage-kit", "hooks", "leanagents"):
+        shutil.copytree(ROOT / d, kit / d)
+    agents = tmp_path / ".claude" / "agents"
+    build, search, tool = agents / "lean-build.md", agents / "lean-search.md", tmp_path / ".local" / "bin" / "cost-top"
+
+    def run(script):
+        return subprocess.run(["bash", str(kit / "usage-kit" / script)], env=env, check=True, capture_output=True, text=True).stdout
+
+    agents.mkdir(parents=True)
+    search.write_text("my own agent")
+    assert f"skipped (you already have it): {search}" in run("install.sh")
+    assert "KEPT" not in run("install.sh")
+    build.write_text(build.read_text() + "my line\n")
+    new = kit / "usage-kit" / "bin" / "cost-top"
+    new.write_text(new.read_text() + "# next version\n")
+    shipped = kit / "leanagents" / "agents" / "lean-build.md"
+    shipped.write_text(shipped.read_text() + "next version\n")
+    for _ in range(2):
+        assert f"KEPT, not updated: {build}" in run("install.sh")
+        assert build.read_text().endswith("my line\n") and search.read_text() == "my own agent"
+        assert tool.read_text().endswith("# next version\n")  # not changed by the user: updated
+    assert f"KEPT: {build}" in run("uninstall.sh")
+    assert build.read_text().endswith("my line\n") and search.read_text() == "my own agent" and not tool.exists()
+
+
+@pytest.mark.skipif(not shutil.which("jq"), reason="needs jq")
+def test_usage_kit_from_before_the_checksums_keeps_changed_files(tmp_path):
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR"}
+    env["HOME"] = str(tmp_path)
+    install = ["bash", str(ROOT / "usage-kit" / "install.sh")]
+    subprocess.run(install, env=env, check=True, capture_output=True)
+    (tmp_path / ".claude" / "usage-kit" / "sums.txt").unlink()
+    build = tmp_path / ".claude" / "agents" / "lean-build.md"
+    build.write_text(build.read_text() + "my line\n")
+    assert f"KEPT, not updated: {build}" in subprocess.run(install, env=env, check=True, capture_output=True, text=True).stdout
+    assert build.read_text().endswith("my line\n")

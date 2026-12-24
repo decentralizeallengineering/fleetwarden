@@ -11,4 +11,5 @@ Four hooks joined the hook that did half of the same job. The old file names sti
 | `protected_dir_guard.py` | `protected_set_guard.py` | Nothing, unless `PROTECTED_DIR` is set. Add `Write\|Edit\|NotebookEdit` to its matcher. |
 | `haiku_cap.py` | `worker_cap.py` | Haiku subagents stop at 85000 tokens. `HAIKU_CAP` changes the number, `HAIKU_CAP=0` turns it off. |
 
+- `usage-kit`: a file you changed, such as `~/.claude/agents/lean-build.md`, is kept and named when you install again or uninstall. Before, your changes were lost.
 - `rm_guard.py` stops `rm` on the home folder, `/` and top-level folders.
