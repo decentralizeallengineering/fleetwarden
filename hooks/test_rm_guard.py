@@ -12,6 +12,7 @@ DENY = [
     "rm -f *.log", "find . -name x | xargs rm", "rm -rf build", "find /a -name x -exec rm {} +",
     "rm -f `ls`", "rm -f $(ls /a)", "eval 'rm -f /a'", "sudo rm -rf tpl", "echo hi && rmdir foo",
     "for f in a b; do rm $f; done", "rm -f /a/x?.txt", "rm -rf ${D}/sub",
+    "rm -rf /", "rm -rf //", "rm -rf ~", "rm -rf ~/", "rm -rf /etc", "sudo rm -rf /tmp/../usr", "rm -rf " + os.path.expanduser("~"),
 ]
 ALLOW = [
     "rm -f /tmp/x.txt", 'rm -rf "${D:?}/sub"', 'rm -rf "${D:?}"/sub', "git rm -r foo", "docker run --rm img",

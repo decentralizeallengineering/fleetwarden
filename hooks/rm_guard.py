@@ -3,6 +3,7 @@
 or that stall on Claude Code's own approval prompt.
 
 Denies: globs, unguarded $VAR, command substitution, relative paths, rm inside sh -c or eval,
+/, a top-level folder such as /etc, the home folder,
 xargs rm, find -exec rm, and the same forms inside an ssh remote command.
 Allows: literal absolute paths (rm -f /tmp/example/a.txt) and "${VAR:?}" guarded variables.
 Fails closed: if the guard itself errors, the command is denied (exit 2) with a one-line reason.
@@ -14,7 +15,8 @@ import sys, json, re, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hooklib import fire  # noqa: E402
 
-REASON = ("rm_guard: rm with a glob, variable, substitution or relative path is denied. "
+REASON = ("rm_guard: rm with a glob, variable, substitution or relative path is denied, "
+          "and so is rm on /, a top-level folder or your home folder. "
           "Use literal absolute paths with no globs (rm -f /tmp/example/a.txt), "
           "or guard variables as \"${VAR:?}\". Never put rm inside sh -c or eval.")
 
@@ -168,7 +170,10 @@ def bad_target(w):
     if w["subst"] or w["dollar"] or w["glob"]:
         return True
     t = w["t"]
-    return not (t.startswith("/") or t.startswith("~") or t.startswith("${"))
+    if t.startswith(("/", "~")):
+        p = "/" + os.path.normpath(os.path.expanduser(t)).lstrip("/")
+        return os.path.dirname(p) == "/" or p == os.path.expanduser("~")
+    return not t.startswith("${")
 
 
 def check_rm(args, strict, xargs):
