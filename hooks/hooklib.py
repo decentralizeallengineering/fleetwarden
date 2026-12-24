@@ -8,7 +8,6 @@ Removal condition: remove when no hook in this directory imports it.
 import json
 import os
 import re
-import runpy
 import sys
 import time
 
@@ -53,6 +52,7 @@ POS = (r"(?:^|[;&|\n({`]|\$\()\s*(?:(?:sudo(?:\s+-\S+)*|nohup|time|exec|command|
 
 def forward(old, new):
     """Run hook `new` in place of `old`, whose job it took over."""
+    import runpy  # here, so that the other hooks start without it
     sys.stderr.write("%s.py is replaced by %s.py: change the name in your settings; the old name goes in the next release\n" % (old, new))
     runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), new + ".py"), run_name="__main__")
 
