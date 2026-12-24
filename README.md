@@ -85,6 +85,14 @@ To install all of them, with the agents and the session launcher:
 | [`trash30`](trash30) | A trash folder that empties itself after 30 days: where files go when `rm` is denied. |
 | [`addonly`](addonly) | Put a file into a folder you only ever add to; never overwrites. |
 
+## Remove
+
+First delete the lines that name `.claude/hooks/` from `~/.claude/settings.json`: a line without its file blocks every Bash call. Then delete the files:
+
+    cd ~/.claude/hooks && rm ./rm_guard.py ./wait_guard.py ./kill_guard.py ./hooklib.py
+
+After the full set, also the other files you copied: in `~/.claude/hooks`, `lean-build.md` and `lean-search.md` in `~/.claude/agents`, `~/.local/bin/claude-session-up` and `~/.config/systemd/user/claude@.service`. Stop a session first with `systemctl --user disable --now claude@NAME`. The log `~/.claude/hook-fires.log` stays until you delete it. `usage-kit` has its own `uninstall.sh`.
+
 ## Tests
 
     python3 -m pytest
