@@ -12,8 +12,8 @@ Python 3.9 or newer, no dependencies. Apache-2.0.
 
 | Hook | Stops |
 |---|---|
-| `rm_guard.py` | `rm` on your home folder, `/` or a top-level folder, and `rm` with a wildcard, an unguarded variable or a relative path |
-| `wait_guard.py` | `sleep` loops without an end, and `pgrep -f` waits that match themselves |
+| `rm_guard.py` | `rm` on your home folder, `/` or a top-level folder, `rm -r` outside your home and the temp folders (`RM_GUARD_ALLOWED` adds roots), and `rm` with a wildcard, an unguarded variable or a relative path |
+| `wait_guard.py` | `sleep` loops without an end, `pgrep -f` waits that match themselves, `sleep` over 300 s, and `tail -f`, `watch`, editors and pagers without `timeout` |
 | `kill_guard.py` | `kill`, `pkill` and `killall` on pid 1, Claude Code, the tmux server, sshd or systemd |
 
     git clone https://github.com/decentralizeallengineering/fleetwarden && cd fleetwarden
@@ -58,12 +58,8 @@ It prints a JSON answer with `"permissionDecision": "deny"` and the reason. The 
 
 | File in `hooks/` | Effect |
 |---|---|
-| `rm_catastrophe_guard.py` | Only recursive `rm`, but on any path outside your home and the temp folders. `RM_GUARD_ALLOWED` adds roots. |
-| `hang_guard.py` | `sleep` over 300 s, `tail -f`, `watch`, editors and pagers without `timeout`. |
-| `protected_set_guard.py` | Shell commands that would damage a list of paths: `SUDO_GUARD_PROTECTED`, or `~/.config/fleetwarden/protected-paths`. |
-| `protected_dir_guard.py` | Makes one folder, `PROTECTED_DIR`, read-only for Write, Edit and the shell, except `PROTECTED_DIR_ALLOW`. |
-| `worker_cap.py` | A context limit per subagent that rises while it writes work. Limits in `worker_caps.json`. |
-| `haiku_cap.py` | A fixed context limit for Haiku subagents: `HAIKU_CAP`, default 85000 tokens. |
+| `protected_set_guard.py` | Shell commands that would damage a list of paths: `SUDO_GUARD_PROTECTED`, or `~/.config/fleetwarden/protected-paths`. Also makes one folder, `PROTECTED_DIR`, read-only for Write, Edit and the shell, except `PROTECTED_DIR_ALLOW`. |
+| `worker_cap.py` | A context limit per subagent that rises while it writes work: `worker_caps.json`. Haiku subagents stop at `HAIKU_CAP`, default 85000 tokens. |
 | `cadence_guard.py` | Raises self-wakeups to at least 900 s and refuses crons more often than hourly. |
 | `rtk_widen.py` | Sends more commands through the `rtk` output filter, if it is installed. |
 | `commit-msg-strip-trailers` | A git hook, not a Claude Code hook: removes `Co-Authored-By:` and similar lines from commit messages. |
@@ -76,7 +72,7 @@ To install all of them, with the agents and the session launcher:
     cp systemd/claude@.service ~/.config/systemd/user/
     cp leanagents/agents/*.md ~/.claude/agents/
 
-Then merge `examples/settings.hooks.json` into `~/.claude/settings.json`. The first lines of each file describe its other settings. For a long session in tmux that starts with your login, copy `examples/session.env` to `~/.config/claude-sessions/NAME.env` and run `systemctl --user enable --now claude@NAME`.
+Then merge `examples/settings.hooks.json` into `~/.claude/settings.json`. The first lines of each file describe its other settings. Four old names (`hang_guard.py`, `rm_catastrophe_guard.py`, `protected_dir_guard.py`, `haiku_cap.py`) still work and name their replacement: see [`CHANGELOG.md`](CHANGELOG.md). For a long session in tmux that starts with your login, copy `examples/session.env` to `~/.config/claude-sessions/NAME.env` and run `systemctl --user enable --now claude@NAME`.
 
 ## Also here
 

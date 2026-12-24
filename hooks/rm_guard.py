@@ -3,17 +3,18 @@
 or that stall on Claude Code's own approval prompt.
 
 Denies: globs, unguarded $VAR, command substitution, relative paths, rm inside sh -c or eval,
-/, a top-level folder such as /etc, the home folder,
+/, a top-level folder such as /etc, the home folder, recursive rm on any path outside the home folder and the
+temp folders ($RM_GUARD_ALLOWED adds roots, separated by colons),
 xargs rm, find -exec rm, and the same forms inside an ssh remote command.
-Allows: literal absolute paths (rm -f /tmp/example/a.txt) and "${VAR:?}" guarded variables.
+Allows: other literal absolute paths (rm -f /tmp/example/a.txt) and "${VAR:?}" guarded variables.
 Fails closed: if the guard itself errors, the command is denied (exit 2) with a one-line reason.
 Incident class: a wildcard or empty variable in an agent's rm removed a whole tree.
 Each denial appends one line to the fire log (hooklib).
 """
-import sys, json, re, os
+import sys, json, re, os, shlex
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hooklib import fire  # noqa: E402
+from hooklib import fire, strip_heredocs as cut_heredocs  # noqa: E402
 
 REASON = ("rm_guard: rm with a glob, variable, substitution or relative path is denied, "
           "and so is rm on /, a top-level folder or your home folder. "
@@ -271,6 +272,57 @@ def scan(cmd, strict=False, depth=0):
     return any(check_seg(seg, strict, False, depth) for seg in segments(toks))
 
 
+HOME = os.path.expanduser("~")
+# RM_GUARD_ALLOWED: colon-separated extra roots; default $HOME and the temp dirs
+ALLOWED = [HOME, "/tmp", "/var/tmp", "/dev/shm", "/run/user"] + [p for p in os.environ.get("RM_GUARD_ALLOWED", "").split(":") if p]
+NEVER = {"/", "/home", HOME}
+# This pass reads raw text, so it also sees an rm inside a quoted script, as in su -c "rm -rf /etc".
+RM = re.compile(r"(?:^|[;&|\n({`'\"]|\$\()\s*(?:(?:sudo(?:\s+-\S+)*|nohup|time|exec|command|env|setsid|rtk|[A-Za-z_]\w*=\S*)\s+)*"
+                r"(?:\S*/)?rm\b([^;&|\n`)]*)")
+
+
+def recursive(flags):
+    return any(f == "--recursive" or (f.startswith("-") and not f.startswith("--") and re.search(r"[rR]", f)) for f in flags)
+
+
+def judge(arg, cwd):
+    a = arg.strip("'\"")
+    if re.fullmatch(r"\$\{?\w+\}?/*\**", a) and ":?" not in a:
+        return "unguarded bare variable target %r (use \"${VAR:?}\" or a literal path)" % arg
+    if "$" in a:
+        return None
+    t = a.replace("~", HOME, 1) if a.startswith("~") else a
+    glob_tail = t.endswith("/*") or t.endswith("/.*") or t.endswith("/.[!.]*")
+    base = t[:t.rfind("/")] if glob_tail else t
+    if not base.startswith("/"):
+        base = os.path.join(cwd, base)
+    p = os.path.normpath(base or "/")
+    if p in NEVER:
+        return "recursive rm on %s%s" % (p, "/*" if glob_tail else "")
+    if not any(p == r or p.startswith(r + "/") for r in ALLOWED):
+        return "recursive rm outside %s: %s (give an explicit path list under an allowed root)" % (", ".join(ALLOWED[:3]), p)
+    return None
+
+
+def outside(cmd, cwd):
+    for m in RM.finditer(cut_heredocs(cmd)):
+        try:
+            toks = shlex.split(m.group(1))
+        except ValueError:
+            toks = m.group(1).split()
+        flags = [t for t in toks if t.startswith("-") and t != "--"]
+        paths = [t for t in toks if not t.startswith("-") or t == "-"]
+        if "--" in toks:
+            paths = toks[toks.index("--") + 1:]
+        if not recursive(flags):
+            continue
+        for p in paths:
+            why = judge(p, cwd)
+            if why:
+                return why
+    return None
+
+
 def main():
     try:
         d = json.load(sys.stdin)
@@ -279,10 +331,12 @@ def main():
         cmd = (d.get("tool_input") or {}).get("command", "")
         if not isinstance(cmd, str) or "rm" not in cmd:
             return 0
-        if scan(cmd):
+        why = REASON if scan(cmd) else outside(cmd, d.get("cwd") or os.getcwd())
+        if why:
+            why = why if why is REASON else "rm_guard: " + why
             log_fire(cmd)
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
-                  "permissionDecision": "deny", "permissionDecisionReason": REASON}}))
+                  "permissionDecision": "deny", "permissionDecisionReason": why}}))
     except Exception as e:
         print("rm_guard: guard error, denying (fail closed): %s" % type(e).__name__, file=sys.stderr)
         return 2

@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""protected_set_guard.py: Claude Code PreToolUse hook for the Bash tool (matcher "Bash").
+"""protected_set_guard.py: Claude Code PreToolUse hook (matcher "Bash|Write|Edit|NotebookEdit").
 
 Purpose: a configurable protected set (backups, history, keys) that no session may delete or overwrite.
 Config: $SUDO_GUARD_PROTECTED (colon-separated paths) or ~/.config/fleetwarden/protected-paths (one per line),
 $SUDO_GUARD_NAMES (file names protected anywhere), $SUDO_GUARD_APPEND_ONLY (folder names where >> stays allowed).
+One read-only folder, for the shell and for Write and Edit: $PROTECTED_DIR (absolute; unset: off), $PROTECTED_DIR_ALLOW
+(comma separated paths in it that stay writable, default "PROPOSALS.md,drafts/"), $PROTECTED_DIR_ADMIN (roles that may
+edit it, see _role.py).
 Fire log: $SUDO_GUARD_LOG (default ~/.claude/protected-set-guard.log).
 
 Input: hook JSON on stdin (tool_input.command, cwd).
@@ -624,6 +627,43 @@ def decide(cmd, cwd):
         return None
 
 
+NULLREDIR = re.compile(r"\d?>&\d|&?\d?>\s*/dev/null")
+WRITE = re.compile(r"(>|\btee\b|\bsed\s+-i|\bmv\b|\bcp\b|\brm\b|\bchmod\b|\btruncate\b|\bln\b|\binstall\b|open\()")
+
+
+def dir_config():
+    root = os.environ.get("PROTECTED_DIR", "").rstrip("/")
+    allow = [a.strip() for a in os.environ.get("PROTECTED_DIR_ALLOW", "PROPOSALS.md,drafts/").split(",") if a.strip()]
+    admins = {a.strip() for a in os.environ.get("PROTECTED_DIR_ADMIN", "").split(",") if a.strip()}
+    return root, tuple(root + "/" + a for a in allow), admins
+
+
+def dir_reason(d):
+    """A write into $PROTECTED_DIR, by the shell or by Write, Edit or NotebookEdit."""
+    root, ok, admins = dir_config()
+    if not root:
+        return None
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from _role import role
+    if role(d) in admins:
+        return None
+    ti = d.get("tool_input") or {}
+    if d.get("tool_name") == "Bash":
+        # Judge each command segment alone: a read-only `cat DIR/x 2>/dev/null`, or a mention of the directory
+        # beside an unrelated `>` elsewhere in the command, must not be denied.
+        pat = re.escape(root) + r"[^\s'\";|&)]*"
+        for seg in re.split(r"[;\n|&]+", NULLREDIR.sub(" ", ti.get("command", ""))):
+            if any(not m.startswith(ok) for m in re.findall(pat, seg)) and WRITE.search(seg):
+                break
+        else:
+            return None
+    else:
+        p = ti.get("file_path") or ti.get("notebook_path") or ""
+        if not (p == root or p.startswith(root + "/")) or p.startswith(ok):
+            return None
+    return "%s is read-only for this session. Write under one of: %s." % (root, ", ".join(ok) or "(nothing)")
+
+
 def log_block(cmd, reason):
     try:
         os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
@@ -642,11 +682,14 @@ def main():
         cwd = data.get("cwd") or os.getcwd()
     except Exception:
         return 0
-    if not isinstance(cmd, str) or not cmd.strip():
-        return 0
-    reason = decide(cmd, cwd)
+    try:
+        reason = dir_reason(data)
+    except Exception:
+        reason = None
+    if not reason and isinstance(cmd, str) and cmd.strip():
+        reason = decide(cmd, cwd)
     if reason:
-        log_block(cmd, reason)
+        log_block(str(cmd or data.get("tool_name")), reason)
         sys.stderr.write(f"protected-set-guard: BLOCKED: {reason}\n")
         return 2
     return 0

@@ -2,7 +2,7 @@ import json, subprocess, os, pytest
 H = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rm_guard.py")
 
 def run(cmd, tool="Bash"):
-    p = subprocess.run(["python3", H], input=json.dumps({"tool_name": tool, "tool_input": {"command": cmd}}),
+    p = subprocess.run(["python3", H], input=json.dumps({"tool_name": tool, "tool_input": {"command": cmd}, "cwd": "/tmp"}),
                        capture_output=True, text=True)
     assert p.returncode == 0
     return p.stdout
@@ -17,7 +17,7 @@ DENY = [
 ALLOW = [
     "rm -f /tmp/x.txt", 'rm -rf "${D:?}/sub"', 'rm -rf "${D:?}"/sub', "git rm -r foo", "docker run --rm img",
     "python3 - <<'EOF'\nimport os; os.remove('/a')\nrm -rf *\nEOF", "ls; echo rm", "grep -rn rm file",
-    "npm rm foo", "find /a -name x -delete", "rm -f ~/x.txt", "rm -rf -- /a/b", "rm -f '/a/*.log'",
+    "npm rm foo", "find /a -name x -delete", "rm -f ~/x.txt", "rm -rf -- /tmp/a/b", "rm -f '/a/*.log'",
     "ls 2>&1 | head", "python3 -c \"import os; os.remove('/a')\"", "echo 'rm -rf *'", "rm -f /a/x 2>/dev/null",
     "rm -f", "nice -n 10 rm -f /a/b",
 ]

@@ -2,11 +2,13 @@
 """PreToolUse Bash hook: block shell waits that can hang forever.
 Rule 1: pgrep/pkill -f whose pattern self-matches the bash command line (no [x] bracket trick).
 Rule 2: until/while loop containing sleep with no bound (timeout, counter, seq, $SECONDS, date deadline, break).
-run_in_background skips rule 2 only. Block = exit 2 + one-line stderr. Any internal error = exit 0."""
+Rule 3: sleep over 300 s, tail -f, watch, builtin wait, interactive editors and pagers, top without -b, unless the
+command carries `timeout N`. Words inside quotes and heredocs do not count.
+run_in_background skips rules 2 and 3. Block = exit 2 + one-line stderr. Any internal error = exit 0."""
 import sys, json, re, os
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hooklib import fire  # noqa: E402
+from hooklib import POS, fire, strip_quotes  # noqa: E402
 
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?\n[ \t]*\2[ \t]*(?=\n|$)", re.S)
 PG = re.compile(r"""\b(pgrep|pkill)\b((?:\s+-[A-Za-z0-9]+)*)\s+(?:--\s+)?("[^"]*"|'[^']*'|[^\s;&|)<>]+)""")
@@ -46,7 +48,42 @@ def rule1(cmd, in_loop):
                     "`while kill -0 PID`, on a file, or use the bracket trick '[%s]%s'" % (p, p[:1], p[1:]))
     return None
 
+EDITORS = r"(?:vim|vi|nvim|nano|emacs|pico|less|more|htop)"
+
+
+def secs(tok):
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)([smhd]?)", tok)
+    if not m:
+        return 0
+    return float(m.group(1)) * {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}[m.group(2)]
+
+
+def hang(cmd, background):
+    c = strip_quotes(cmd)
+    bounded = re.search(r"\btimeout\s+(?:-\S+\s+)*\d", c)
+    for m in re.finditer(POS + r"sleep((?:\s+[\d.]+[smhd]?)+)", c):
+        total = sum(secs(t) for t in m.group(1).split())
+        if total > 300 and not background:
+            return "sleep %ds blocks the turn longer than 300 s; use run_in_background or a bounded loop" % total
+    if background or bounded:
+        return None
+    if re.search(POS + r"tail\b[^;&|\n]*?\s(?:-[A-Za-z]*[fF][A-Za-z]*|--follow\b)", c):
+        return "tail -f never returns; use `timeout N tail -f ...`, or read the last lines with tail -n"
+    if re.search(POS + r"watch\b", c):
+        return "watch never returns; run the command once, or `timeout N watch ...`"
+    if re.search(POS + r"wait\b(?!-)", c):
+        return "bare `wait` has no timeout; wait on a PID with `timeout N tail --pid=PID -f /dev/null` or poll with a bound"
+    if re.search(POS + EDITORS + r"\b", c):
+        return "interactive editor/pager has no tty here; use cat, sed -n, head or Read/Edit tools"
+    for m in re.finditer(POS + r"top\b([^;&|\n]*)", c):
+        if not re.search(r"\s-[A-Za-z]*b", m.group(1)):
+            return "`top` without -b is interactive; use `top -b -n 1`"
+    return None
+
 def decide(cmd, background=False):
+    return loops(cmd, background) or (hang(cmd, background) if isinstance(cmd, str) else None)
+
+def loops(cmd, background=False):
     if not cmd or not isinstance(cmd, str):
         return None
     c = strip_heredocs(cmd)

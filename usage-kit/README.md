@@ -46,9 +46,9 @@ To remove everything: `./uninstall.sh`. See "Uninstall" below.
 
 | Hook | Event | What it does |
 |---|---|---|
-| `rm_guard.py` | PreToolUse, Bash | Denies `rm`/`rmdir` on the home folder, `/` or a top-level folder, and with globs, unguarded `$VAR`, `$(...)`, relative paths, `sh -c`/`eval` wrapping, `xargs rm`, `find -exec rm`. Allows literal absolute paths and `"${VAR:?}"`. If the guard itself fails, it denies (fail closed). |
+| `rm_guard.py` | PreToolUse, Bash | Denies `rm`/`rmdir` on the home folder, `/` or a top-level folder, and with globs, unguarded `$VAR`, `$(...)`, relative paths, `sh -c`/`eval` wrapping, `xargs rm`, `find -exec rm`, and `rm -r` outside your home and the temp folders (`RM_GUARD_ALLOWED` adds roots). Allows other literal absolute paths and `"${VAR:?}"`. If the guard itself fails, it denies (fail closed). |
 | `kill_guard.py` | PreToolUse, Bash | Blocks `kill`, `pkill` and `killall` that would hit pid 1, a claude process, the tmux server, sshd, systemd or an unnamed VM. |
-| `wait_guard.py` | PreToolUse, Bash | Blocks `until`/`while` loops with `sleep` and no bound (timeout, counter, deadline, break), and `pgrep -f` waits that match their own shell. Background commands may loop. |
+| `wait_guard.py` | PreToolUse, Bash | Blocks `until`/`while` loops with `sleep` and no bound (timeout, counter, deadline, break), and `pgrep -f` waits that match their own shell. Also `sleep` over 300 s, and `tail -f`, `watch`, editors and pagers without `timeout`. Background commands may wait. |
 | `rtk_widen.py` | PreToolUse, Bash | Only if `rtk` is installed. Rewrites more commands to their `rtk` compact form than rtk's own hook does. Fewer tokens read per command. |
 | `leanagents.py` | PreToolUse, Agent | A subagent with no type or `general-purpose` becomes `lean-build` (if the prompt asks for a change) or `lean-search` (read only). These have a small prompt; `lean-build` uses Sonnet, `lean-search` Haiku. Analysis prompts get Sonnet. Prompts that need the web, MCP, skills or a browser are left alone. |
 | `cadence_guard.py` | PreToolUse, ScheduleWakeup / CronCreate | The cadence floor. Raises a self-wakeup delay to at least 900 s and denies crons that fire more often than hourly. Each wakeup is a full turn over the whole context. |

@@ -7,6 +7,8 @@ Purpose: a fixed cap stops a subagent in the middle of good work; no cap lets a 
   Start limit: `ctx: 300K` in the subagent's first prompt (bounded by max), else `base` of its type.
   Registry worker_caps.json (next to this file; WORKER_CAPS env = another file): per agent type {base, step, max};
   a plain number = base (step = base/4, max = 2 x base). base <= 0 = no cap. Types not listed, and the main session: untouched.
+  Haiku subagents of any type: past HAIKU_CAP tokens (default 85000, 0 = off) every call is denied with an order to
+  answer now, which keeps them below a long-context price tier.
   Marks: at 60% and 85% of the current limit, once per level, the subagent is told what is used and left, and to checkpoint.
   At the limit: if it wrote since the last limit point (Write, Edit, or Bash with `git commit`) and limit < max, the limit
   rises by step. Else every call is denied, except Write/Edit and Bash made only of cd and git add|commit|status|diff --stat,
@@ -34,6 +36,7 @@ MARKS = (0.60, 0.85)
 TAIL = 512 << 10
 HEAD = 1 << 20
 BUDGET_S = 2
+HAIKU_CAP = int(os.environ.get("HAIKU_CAP") or 85_000)
 OK_SEG = re.compile(r"\s*(cd\s+\S+|git(\s+-C\s+\S+)?\s+(add|commit|status|diff\s+--stat)\b.*)\s*$", re.S)
 CTX = re.compile(r"(?<![\w-])ctx:\s*(\d+(?:\.\d+)?)\s*([KkMm]?)(?![\w])")
 CHECKPOINT = "checkpoint: put done steps and exact next steps in your result file now, then keep working"
@@ -58,14 +61,17 @@ def tail_lines(path):
     return (lines[1:] if start else lines), size
 
 
-def last_prompt(lines):
+def last_prompt(lines, haiku_only=False):
     for l in reversed(lines):
         if b'"usage"' not in l:
             continue
         try:
-            u = (json.loads(l).get("message") or {}).get("usage")
+            m = json.loads(l).get("message") or {}
         except ValueError:
             continue
+        u = m.get("usage")
+        if u and haiku_only and "haiku" not in str(m.get("model", "")):
+            return 0
         if u:
             return u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0)
     return 0
@@ -146,6 +152,19 @@ def check(p):
     aid = str(p.get("agent_id") or "")
     if p.get("hook_event_name") != "PreToolUse" or not aid:
         return
+    path = p.get("agent_transcript_path") or ""
+    if not path:
+        tp = str(p.get("transcript_path") or "")
+        path = os.path.join(tp[:-6] if tp.endswith(".jsonl") else tp, "subagents", "agent-%s.jsonl" % aid)
+    lines, size = tail_lines(path) if os.path.isfile(path) else (None, 0)
+    n = last_prompt(lines, haiku_only=True) if HAIKU_CAP > 0 and lines else 0
+    if n and n >= HAIKU_CAP:
+        fire("worker_cap", "deny: haiku %dK tokens agent %s" % (n // 1000, aid[:12]))
+        emit(deny="worker_cap: your context is %dK, the cap for Haiku is %dK. Make no more tool calls. Reply now with your "
+                  "findings so far and a list of what is left." % (n // 1000, HAIKU_CAP // 1000))
+        return
+    if REG == "none":  # only the Haiku cap, as the forwarder haiku_cap.py asks
+        return
     with open(REG) as f:
         raw = json.load(f).get(str(p.get("agent_type") or ""))
     if not raw:
@@ -155,16 +174,11 @@ def check(p):
         fire("worker_cap", "nocap: %s base <= 0" % p.get("agent_type"))
         return
     base, step, mx = e
-    path = p.get("agent_transcript_path") or ""
-    if not path:
-        tp = str(p.get("transcript_path") or "")
-        path = os.path.join(tp[:-6] if tp.endswith(".jsonl") else tp, "subagents", "agent-%s.jsonl" % aid)
-    if not os.path.isfile(path):
+    if lines is None:
         fire("worker_cap", "failopen: no transcript %s agent %s" % (p.get("agent_type"), aid[:12]))
         return
     sp = os.path.join(STATE, re.sub(r"[^\w.-]", "_", aid) + ".json")
     st = load_state(sp)
-    lines, size = tail_lines(path)
     n = last_prompt(lines)
     if st is None:
         want = ctx_from_prompt(first_prompt(path))
