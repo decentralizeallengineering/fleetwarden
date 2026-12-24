@@ -2,7 +2,7 @@
 
 Hooks and small tools for one person running Claude Code on a subscription plan. They do two things:
 
-1. **Usage awareness.** See the plan's 5-hour and 7-day meters in the status line, keep a log of them, see which projects spend the most, and let the model know when a meter runs high.
+1. **Usage awareness.** See the plan's 5-hour and 7-day meters in the status line. Saving them, the log, spend per project and the note to the model are done by [pacekeeper](https://github.com/decentralizeallengineering/pacekeeper), which the kit calls.
 2. **Safety and thrift.** Stop the agent from deleting by wildcard, killing processes by name, or hanging in endless wait loops. Send cheap subagents by default, and stop it from waking itself every minute.
 
 Everything is plain Python 3 and shell. Nothing reads your login token or calls the network.
@@ -12,12 +12,14 @@ Everything is plain Python 3 and shell. Nothing reads your login token or calls 
 - Claude Code 2.1 or newer. The status line must receive `rate_limits`, which subscription plans (Pro, Max) get. With an API key there are no 5h/7d meters, and the meter parts stay empty.
 - `jq` 1.6 or newer.
 - `python3` 3.9 or newer.
+- [`pacekeeper`](https://github.com/decentralizeallengineering/pacekeeper) is needed for everything about usage except the status line itself. Without it the guards and the status line work, and `install.sh` says what is missing.
 - Linux or macOS with bash. `systemd` only for the optional login timer.
 - Optional: `rtk` (Rust Token Killer) on PATH, for the `rtk_widen` hook.
 
 ## 5-minute quick start
 
 ```sh
+pipx install git+https://github.com/decentralizeallengineering/pacekeeper
 git clone https://github.com/decentralizeallengineering/fleetwarden.git
 cd fleetwarden/usage-kit
 ./install.sh                 # add --with-login-timer for the login alarm
@@ -27,8 +29,8 @@ export PATH="$HOME/.local/bin:$PATH"   # if install.sh said so; add it to your s
 Then:
 
 1. Restart any open Claude Code session and send one message. The status line now shows three lines, and the third has `5h` and `7d` bars.
-2. In a terminal, run `usage-resets`. You see both meters, their reset times and the snapshot age.
-3. Run `cost-top` to see the last 24 hours of tokens by project.
+2. In a terminal, run `pacekeeper usage`. You see both meters, their reset times and your pace.
+3. Run `pacekeeper cost` to see the last 24 hours of tokens by project.
 4. Ask the agent to run `rm -rf ./build/*`. It is denied with a reason, and `~/.claude/hook-fires.log` gets one line.
 
 To remove everything: `./uninstall.sh`. See "Uninstall" below.
@@ -52,11 +54,11 @@ To remove everything: `./uninstall.sh`. See "Uninstall" below.
 | `rtk_widen.py` | PreToolUse, Bash | Only if `rtk` is installed. Rewrites more commands to their `rtk` compact form than rtk's own hook does. Fewer tokens read per command. |
 | `leanagents.py` | PreToolUse, Agent | A subagent with no type or `general-purpose` becomes `lean-build` (if the prompt asks for a change) or `lean-search` (read only). These have a small prompt; `lean-build` uses Sonnet, `lean-search` Haiku. Analysis prompts get Sonnet. Prompts that need the web, MCP, skills or a browser are left alone. |
 | `cadence_guard.py` | PreToolUse, ScheduleWakeup / CronCreate | The cadence floor. Raises a self-wakeup delay to at least 900 s and denies crons that fire more often than hourly. Each wakeup is a full turn over the whole context. |
-| `usage_nudge.py` | UserPromptSubmit | Reads the usage snapshot. At 5h >= 80% it tells the model to finish the step and start nothing large; at 5h >= 95%, to stop after this reply; at 7d >= 90%, to take small steps. Each note is said once per window. |
+| `pacekeeper hook` | UserPromptSubmit | Tells the model to wind down at 5h >= 80% and 95%, and to take small steps at 7d >= 90%. Thresholds: `tiers` and `week` in pacekeeper's `config.json`. If you already have `usage_nudge.py` or `pacekeeper hook` in your settings, nothing is added. |
 
 The guards (`rm`, `kill`, `wait`) and `rtk_widen` append one line to `~/.claude/hook-fires.log` each time they act. Read it after a month. A guard that never fired, or only fired on harmless commands, is a candidate to remove.
 
-Settings by environment variable: `USAGE_KIT_OFF=1` turns off `usage_nudge`, `LEANAGENTS_OFF=1` turns off `leanagents`, `COST_STACK_OFF=1` turns off `cadence_guard`. `USAGE_KIT_WARN_5H`, `USAGE_KIT_STOP_5H`, `USAGE_KIT_WARN_7D` (percent).
+Settings by environment variable: `LEANAGENTS_OFF=1` turns off `leanagents`, `COST_STACK_OFF=1` turns off `cadence_guard`.
 
 ## How to read usage and resets
 
@@ -72,30 +74,31 @@ ctx ██████░░░░░░░░░░ 42% 81k held  209k this ses
 - `5h 83% ~1h29m`: 83% of the 5-hour allowance is used; it resets in 1 hour 29 minutes. Green below 70, yellow to 90, red above.
 - `$1.23 10m`: what this session would cost at API prices, and its length. On a plan this is a size guide, not a bill.
 
-Only the status line receives the meter numbers. `statusline.sh` saves them to `~/.claude/usage-state.json` at each refresh (every 30 s). The terminal tools read that file. With no session open, the numbers age; `usage-resets` prints the age.
+Only the status line receives the meter numbers. `statusline.sh` hands them to pacekeeper at each refresh (every 30 s). With no session open, the numbers age; `pacekeeper usage` prints the age.
 
-```
-$ usage-resets
-meter   now% peak%  resets at          left  age
-5h        83    83  11-06 03:16        1h29m  0s
-7d        41    41  11-09 13:06       83h19m  0s
-```
+Three old names stay for one release and say what replaced them:
 
-- `usage-resets` also appends a SAMPLE line to `~/.claude/usage-kit/resets.log`, and a ROLLOVER line with the peak when a window resets. Run it from cron every 15 minutes for a history. `--table` prints without writing; `--note "app showed 40%"` logs a note.
-- `cost-top [hours] [--sessions]` sums the token counts in your local transcripts by project. `W` is a rough weight (output counts 5x, cache reads 0.1x). Use it to compare projects, not as dollars.
+| Old name | Now |
+|---|---|
+| `usage-resets` | `pacekeeper resets`. A log you already have in `~/.claude/usage-kit` is continued there. |
+| `cost-top [hours] [--sessions]` | `pacekeeper cost [hours] [--by session]` |
+| `usage_nudge.py` | `pacekeeper hook`. The old `USAGE_KIT_*` variables still work through the old name only. |
+
+`~/.claude/usage-state.json` is no longer written; pacekeeper keeps its own snapshot.
+
 - `claude-login-watch` writes `LOGIN EXPIRED` to `~/.claude/usage-kit/alarms.log` (and a `wall` message) when sessions start failing on an expired login. It does not log you in again: run `claude /login`.
 
 Pace rule of thumb: divide the 7d percentage by the days gone in the week. If it runs above about 14% a day, the week runs out early. The meters are ceilings, not targets: an unused allowance is fine.
 
 ## Status line
 
-If you had your own status line, install kept it, and the meter tools have no data. Either set the kit's line in `~/.claude/settings.json`:
+If you had your own status line, install kept it, and pacekeeper has no data. Either set the kit's line in `~/.claude/settings.json`:
 
 ```json
 "statusLine": {"type": "command", "command": "~/.claude/usage-kit/statusline.sh", "padding": 1, "refreshInterval": 30}
 ```
 
-or copy the snapshot block (the first `jq` call) from `statusline.sh` into yours.
+or pass the input of yours to `pacekeeper statusline --quiet` as well.
 
 ## Uninstall
 
@@ -103,7 +106,7 @@ or copy the snapshot block (the first `jq` call) from `statusline.sh` into yours
 
 Remove the kit only this way: if you delete `~/.claude/usage-kit/` by hand, the settings still name its hooks and every Bash call is blocked. `./uninstall.sh` then takes them out of the settings.
 
-What stays: `~/.claude/hook-fires.log`, `~/.claude/usage-state.json` and the backups `~/.claude/settings.json.bak-usage-kit-*`. The settings hold what they held before, but `jq` may have changed spacing and dropped an empty hook list.
+What stays: `pacekeeper` and its data, `~/.claude/hook-fires.log`, an old `~/.claude/usage-state.json` and the backups `~/.claude/settings.json.bak-usage-kit-*`. The settings hold what they held before, but `jq` may have changed spacing and dropped an empty hook list.
 
 ## Tested
 

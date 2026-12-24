@@ -15,7 +15,7 @@ if [ -s "$SETTINGS" ]; then
   cp "$SETTINGS" "$SETTINGS.bak-usage-kit-$(date +%Y%m%d-%H%M%S)"
   # Written into the file, never moved over it: its mode, its owner and a link to it stay as they are.
   NEW=$(jq --arg d "$DEST/" '
-    def ours: (.command // "") | contains($d);
+    def ours: (.command // "") | contains($d) or endswith("# usage-kit");
     (if .hooks then
        .hooks |= (with_entries(.value |= (map(.hooks |= map(select(ours | not)))
                                           | map(select((.hooks | length) > 0))))

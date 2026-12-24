@@ -78,7 +78,7 @@ To install all of them, with the agents and the session launcher:
 
 | Folder | What it does |
 |---|---|
-| [`usage-kit`](usage-kit) | Instead of the steps above: one command installs the same three hooks and others, a status line with the 5-hour and 7-day meters, and spend per project. `uninstall.sh` takes it out again. |
+| [`usage-kit`](usage-kit) | Instead of the steps above: one command installs the same three hooks and others, and a status line with the 5-hour and 7-day meters, which [pacekeeper](https://github.com/decentralizeallengineering/pacekeeper) saves and reports. `uninstall.sh` takes it out again. |
 | [`leanagents`](leanagents) | Sends default subagent calls to small-prompt agents and cheaper models. |
 | [`intentpin`](intentpin) | Puts your own words into every session start and after every compaction, newest first. |
 | [`hushwire`](hushwire) | Stops status-only and repeated messages between sessions; batches the rest. |

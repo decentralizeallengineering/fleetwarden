@@ -1,0 +1,12 @@
+# "checksum size<TAB>file" of every version shipped before sums.txt: install.sh may update these, they are not your changes.
+2434713660 3725	claude-login-watch
+4147419819 163	claude-login-watch.service
+2771251481 149	claude-login-watch.timer
+1926002399 3212	cost-top
+11697292 380	lean-build.md
+1502888053 1146	lean-build.md
+2637395355 377	lean-build.md
+1963615063 298	lean-search.md
+3361345186 301	lean-search.md
+721292821 596	lean-search.md
+1558556203 3610	usage-resets

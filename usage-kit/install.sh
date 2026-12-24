@@ -31,6 +31,11 @@ else
   echo "note: the claude command is not on PATH; the kit installs anyway"
 fi
 
+PACEKEEPER=$(command -v pacekeeper || true)
+[ -n "$PACEKEEPER" ] || [ ! -x "$BIN/pacekeeper" ] || PACEKEEPER="$BIN/pacekeeper"
+[ -n "$PACEKEEPER" ] || echo "note: pacekeeper not found, so usage is shown but not saved and the usage note is off." \
+  "Install it, then run this again: pipx install git+https://github.com/decentralizeallengineering/pacekeeper"
+
 mkdir -p "$DEST/hooks" "$BIN" "$CLAUDE_DIR/agents"
 MANIFEST="$DEST/manifest.txt"
 touch "$MANIFEST"
@@ -38,6 +43,7 @@ SUMS="$DEST/sums.txt"   # "checksum size<TAB>path" of each file as installed; th
 touch "$SUMS"
 sum() { cksum < "$1"; }
 installed_sum() { awk -F '\t' -v p="$1" '$2 == p { s = $1 } END { print s }' "$SUMS"; }
+ours() { [ "$(installed_sum "$1")" = "$(sum "$1")" ] || { [ -z "$(installed_sum "$1")" ] && grep -qxF "$(sum "$1")	$(basename "$1")" "$KIT/shipped-sums.txt"; }; }
 remember() { grep -qxF "$1" "$MANIFEST" || echo "$1" >> "$MANIFEST"; }
 
 # 1. Hooks and status line live inside the kit's own folder: always refreshed.
@@ -54,7 +60,7 @@ place() {   # place SRC DST
       echo "skipped (you already have it): $2"
       return
     fi
-    if ! cmp -s "$1" "$2" && [ "$(installed_sum "$2")" != "$(sum "$2")" ]; then
+    if ! cmp -s "$1" "$2" && ! ours "$2"; then
       echo "KEPT, not updated: $2 is not as the kit installed it."
       echo "  Compare: diff \"$2\" \"$1\""
       return
@@ -81,17 +87,19 @@ else
 fi
 KIT_HOOKS=$(jq -nc \
   --arg rm "$(hook rm_guard.py)" --arg kill "$(hook kill_guard.py)" --arg wait "$(hook wait_guard.py)" \
-  --arg lean "$(hook leanagents.py) hook" --arg cad "$(hook cadence_guard.py)" --arg nudge "$(hook usage_nudge.py)" \
+  --arg lean "$(hook leanagents.py) hook" --arg cad "$(hook cadence_guard.py)" --arg nudge "${PACEKEEPER:+\"$PACEKEEPER\" hook # usage-kit}" \
   --argjson rtk "$RTK_ENTRY" '
   def entry($m; $c): {matcher: $m, hooks: [{type: "command", command: $c, timeout: 5}]};
   { PreToolUse: ([entry("Bash"; $rm), entry("Bash"; $kill), entry("Bash"; $wait)] + $rtk
                  + [entry("Agent|Task"; $lean), entry("ScheduleWakeup|CronCreate"; $cad)]),
-    UserPromptSubmit: [{hooks: [{type: "command", command: $nudge, timeout: 5}]}] }')
+    UserPromptSubmit: (if $nudge == "" then [] else [{hooks: [{type: "command", command: $nudge, timeout: 5}]}] end) }')
 
 # Written into the file, never moved over it: its mode, its owner and a link to it stay as they are.
 NEW=$(jq --argjson kit "$KIT_HOOKS" --arg sl "$DEST/statusline.sh" '
   (.hooks // {}) as $old
   | ([$old[]?[]?.hooks[]?.command]) as $have
+  | ([$have[] | select(contains("usage_nudge.py") or test("pacekeeper\"? hook"))] | length > 0) as $noted
+  | (if $noted then ($kit | .UserPromptSubmit = []) else $kit end | with_entries(select(.value | length > 0))) as $kit
   | .hooks = (reduce ($kit | to_entries[]) as $e ($old;
         .[$e.key] = ((.[$e.key] // []) + [$e.value[] | select(.hooks[0].command as $c | ($have | index($c)) | not)])))
   | if .statusLine == null then .statusLine = {type: "command", command: $sl, padding: 1, refreshInterval: 30} else . end
@@ -99,8 +107,8 @@ NEW=$(jq --argjson kit "$KIT_HOOKS" --arg sl "$DEST/statusline.sh" '
 printf '%s\n' "$NEW" > "$SETTINGS"
 echo "settings merged: $SETTINGS"
 if [ "$(jq -r '.statusLine.command // ""' "$SETTINGS")" != "$DEST/statusline.sh" ]; then
-  echo "note: you already have a status line, so it was kept. The 5h/7d tools need the kit's"
-  echo "      status line (or yours must save rate_limits the same way). See README, 'Status line'."
+  echo "note: you already have a status line, so it was kept. To save the 5h/7d"
+  echo "      meters, pass its input to \`pacekeeper statusline --quiet\` too. See README, 'Status line'."
 fi
 
 # 4. Optional login watch timer.
@@ -115,5 +123,5 @@ if [ "$TIMER" = 1 ]; then
   fi
 fi
 
-case ":$PATH:" in *":$BIN:"*) ;; *) echo "note: add $BIN to PATH to run usage-resets and cost-top" ;; esac
+case ":$PATH:" in *":$BIN:"*) ;; *) echo "note: add $BIN to PATH to run the kit's tools" ;; esac
 echo "done. Restart open Claude Code sessions so they load the hooks."

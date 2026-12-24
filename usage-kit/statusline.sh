@@ -5,25 +5,11 @@
 # Line 2: context window: the harness's own used_percentage, plus tokens held now and this session.
 # Line 3: plan meters (5h and 7d) with time to reset, then session cost and minutes.
 #
-# Side effect, on purpose: the 5h/7d numbers (`rate_limits`) reach only this script's stdin and
-# are written nowhere else. So each refresh saves them to ~/.claude/usage-state.json, which
-# usage-resets and the usage_nudge hook read. Several sessions share that file: per meter, a
-# later resets_at wins, and in the same window the higher percentage wins (usage only rises
-# within a window). The snapshot step is best effort and never changes the printed line.
+# The 5h/7d numbers (`rate_limits`) reach only this script's stdin. pacekeeper saves them, if it is
+# installed; the printed line does not depend on it.
 _IN=$(cat)
-_US="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/usage-state.json"
-_OLD=$(cat "$_US" 2>/dev/null); [ -n "$_OLD" ] || _OLD='{}'
-printf '%s' "$_IN" | jq -ce --argjson o "$_OLD" '
-  def pick($n; $o): if $o == null then $n elif $n == null then $o
-    elif ($n.resets_at // 0) > ($o.resets_at // 0) then $n
-    elif ($n.resets_at // 0) < ($o.resets_at // 0) then $o
-    elif ($n.used_percentage // 0) >= ($o.used_percentage // 0) then $n else $o end;
-  select(.rate_limits.five_hour != null)
-  | {rate_limits: {five_hour: pick(.rate_limits.five_hour; $o.rate_limits.five_hour),
-                   seven_day: pick(.rate_limits.seven_day; $o.rate_limits.seven_day)},
-     model: .model.id, captured_at: now}' > "$_US.tmp.$$" 2>/dev/null \
-  && mv -f "$_US.tmp.$$" "$_US" 2>/dev/null
-[ -f "$_US.tmp.$$" ] && mv -f "$_US.tmp.$$" "$_US.last-failed" 2>/dev/null
+_PK=$(command -v pacekeeper || echo "$HOME/.local/bin/pacekeeper")
+[ -x "$_PK" ] && printf '%s' "$_IN" | "$_PK" statusline --quiet >/dev/null 2>&1
 printf '%s' "$_IN" | exec jq -r '
   def bar($p; $w): (($p * $w / 100) | floor) as $f
     | (("█" * $f) // "") + (("░" * ($w - $f)) // "");

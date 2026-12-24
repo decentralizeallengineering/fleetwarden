@@ -33,7 +33,7 @@ def test_usage_kit_installs_twice_and_every_hook_starts(tmp_path):
     for _ in range(2):
         subprocess.run(["bash", str(ROOT / "usage-kit" / "install.sh")], env=env, check=True, capture_output=True)
     got = commands(json.loads((tmp_path / ".claude" / "settings.json").read_text()))
-    assert len(got) == len(set(got)) >= 6
+    assert len(got) == len(set(got)) >= 5  # one more with pacekeeper
     for c in got:
         assert os.path.exists(re.search(r'"([^"]+)"', c)[1]), c
         r = subprocess.run(c, shell=True, env=env, input="{}", text=True, capture_output=True)
@@ -116,3 +116,22 @@ def test_usage_kit_from_before_the_checksums_keeps_changed_files(tmp_path):
     build.write_text(build.read_text() + "my line\n")
     assert f"KEPT, not updated: {build}" in subprocess.run(install, env=env, check=True, capture_output=True, text=True).stdout
     assert build.read_text().endswith("my line\n")
+
+
+@pytest.mark.skipif(not shutil.which("jq"), reason="needs jq")
+def test_usage_kit_updates_an_unchanged_file_from_before_the_checksums(tmp_path):
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR"}
+    env["HOME"] = str(tmp_path)
+    kit = tmp_path / "clone"
+    for d in ("usage-kit", "hooks", "leanagents"):
+        shutil.copytree(ROOT / d, kit / d)
+    install = ["bash", str(kit / "usage-kit" / "install.sh")]
+    tool = tmp_path / ".local" / "bin" / "cost-top"
+    subprocess.run(install, env=env, check=True, capture_output=True)
+    (tmp_path / ".claude" / "usage-kit" / "sums.txt").unlink()
+    tool.write_text("an older version\n")
+    crc = subprocess.run(["cksum"], input="an older version\n", text=True, capture_output=True).stdout.strip()
+    with open(kit / "usage-kit" / "shipped-sums.txt", "a") as f:
+        f.write(f"{crc}\tcost-top\n")
+    subprocess.run(install, env=env, check=True, capture_output=True)
+    assert tool.read_text() == (ROOT / "usage-kit" / "bin" / "cost-top").read_text()
