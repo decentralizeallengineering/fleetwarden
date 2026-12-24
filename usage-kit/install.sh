@@ -55,7 +55,7 @@ for t in "$KIT"/bin/*; do [ -f "$t" ] || continue; place "$t" "$BIN/$(basename "
 for f in "$KIT"/../leanagents/agents/*.md; do place "$f" "$CLAUDE_DIR/agents/$(basename "$f")"; done
 
 # 3. Merge settings.json.
-[ -s "$SETTINGS" ] || echo '{}' > "$SETTINGS"
+[ -s "$SETTINGS" ] || (umask 077; echo '{}' > "$SETTINGS")   # it can hold keys: private
 jq -e 'type == "object"' "$SETTINGS" >/dev/null || { echo "install.sh: $SETTINGS is not a JSON object; fix it first" >&2; exit 1; }
 cp "$SETTINGS" "$SETTINGS.bak-usage-kit-$(date +%Y%m%d-%H%M%S)"
 
@@ -76,15 +76,15 @@ KIT_HOOKS=$(jq -nc \
                  + [entry("Agent|Task"; $lean), entry("ScheduleWakeup|CronCreate"; $cad)]),
     UserPromptSubmit: [{hooks: [{type: "command", command: $nudge, timeout: 5}]}] }')
 
-TMP="$SETTINGS.usage-kit-tmp"
-jq --argjson kit "$KIT_HOOKS" --arg sl "$DEST/statusline.sh" '
+# Written into the file, never moved over it: its mode, its owner and a link to it stay as they are.
+NEW=$(jq --argjson kit "$KIT_HOOKS" --arg sl "$DEST/statusline.sh" '
   (.hooks // {}) as $old
   | ([$old[]?[]?.hooks[]?.command]) as $have
   | .hooks = (reduce ($kit | to_entries[]) as $e ($old;
         .[$e.key] = ((.[$e.key] // []) + [$e.value[] | select(.hooks[0].command as $c | ($have | index($c)) | not)])))
   | if .statusLine == null then .statusLine = {type: "command", command: $sl, padding: 1, refreshInterval: 30} else . end
-' "$SETTINGS" > "$TMP"
-mv "$TMP" "$SETTINGS"
+' "$SETTINGS")
+printf '%s\n' "$NEW" > "$SETTINGS"
 echo "settings merged: $SETTINGS"
 if [ "$(jq -r '.statusLine.command // ""' "$SETTINGS")" != "$DEST/statusline.sh" ]; then
   echo "note: you already have a status line, so it was kept. The 5h/7d tools need the kit's"

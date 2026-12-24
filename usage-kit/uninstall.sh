@@ -13,8 +13,8 @@ command -v jq >/dev/null 2>&1 || { echo "uninstall.sh: jq is required" >&2; exit
 
 if [ -s "$SETTINGS" ]; then
   cp "$SETTINGS" "$SETTINGS.bak-usage-kit-$(date +%Y%m%d-%H%M%S)"
-  TMP="$SETTINGS.usage-kit-tmp"
-  jq --arg d "$DEST/" '
+  # Written into the file, never moved over it: its mode, its owner and a link to it stay as they are.
+  NEW=$(jq --arg d "$DEST/" '
     def ours: (.command // "") | contains($d);
     (if .hooks then
        .hooks |= (with_entries(.value |= (map(.hooks |= map(select(ours | not)))
@@ -22,8 +22,8 @@ if [ -s "$SETTINGS" ]; then
                   | with_entries(select((.value | length) > 0)))
      else . end)
     | if (.statusLine.command // "") | contains($d) then del(.statusLine) else . end
-  ' "$SETTINGS" > "$TMP"
-  mv "$TMP" "$SETTINGS"
+  ' "$SETTINGS")
+  printf '%s\n' "$NEW" > "$SETTINGS"
   echo "settings cleaned: $SETTINGS"
 fi
 

@@ -38,6 +38,7 @@ To remove everything: `./uninstall.sh`. See "Uninstall" below.
 - Copies the hooks and `statusline.sh` to `~/.claude/usage-kit/`.
 - Copies `usage-resets`, `cost-top` and `claude-login-watch` to `~/.local/bin/`, and the agent files `lean-build.md` and `lean-search.md` to `~/.claude/agents/`. A file you already have is skipped, never overwritten.
 - Merges `~/.claude/settings.json` with `jq`. Your settings and hooks stay; the kit's hooks are added once, so running it again adds nothing. A backup `settings.json.bak-usage-kit-<time>` is written first.
+- The settings file keeps its mode, its owner and, if it is a link, the link. Versions before 23 December 2026 made it readable for every user of the machine (mode 644). If you installed one, run `chmod 600 ~/.claude/settings.json*`, and set up a linked file again.
 - Sets `statusLine` only if you have none. If you have one, it is kept: see "Status line".
 - `--with-login-timer` installs and enables a systemd user timer for `claude-login-watch`.
 
